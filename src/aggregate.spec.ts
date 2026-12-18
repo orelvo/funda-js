@@ -162,6 +162,43 @@ describe('aggregate', () => {
     );
   });
 
+  it('the parameters are made plain before they are checked: toJSON cannot bring in other keys', async () => {
+    class Params {
+      measures = { n: 'count' };
+      constructor(private readonly becomes: unknown) {}
+      toJSON(): unknown {
+        return this.becomes;
+      }
+    }
+    await refused(
+      () => tickets.aggregate(new Params({ measures: { n: 'count' }, limit: 5, sort: [] }) as never),
+      () => tickets.aggregate(new Params({ measures: { n: 'count' }, mine: true }) as never),
+      () => tickets.aggregate(new Params({ measures: {} }) as never),
+      () => tickets.aggregate(new Params(undefined) as never),
+      () => tickets.aggregate({ measures: { toJSON: () => ({ 'bad-name': 'count' }) } } as never),
+      () => tickets.aggregate({ measures: { n: { toJSON: () => ({ sum: 'a', avg: 'b' }) } } } as never),
+      () =>
+        tickets.aggregate({
+          where: { logic: 'and', filters: [{ field: 'a', operator: 'eq', value: 1, toJSON: () => undefined }] },
+          measures: { n: 'count' },
+        } as never),
+    );
+
+    let reads = 0;
+    const once = {
+      get measures() {
+        reads += 1;
+        return reads === 1 ? { n: 'count' } : { n: 'count', limit: 'count' };
+      },
+    };
+    server.reply(GROUPS, GROUPS);
+    await tickets.aggregate(once as never);
+    expect(reads).toBe(1);
+    expect(sentBody(0)).toEqual({ measures: { n: 'count' } });
+    await tickets.aggregate(new Params({ group_by: 'status', measures: { total: { sum: 'cost' } } }) as never);
+    expect(sentBody(1)).toEqual({ group_by: 'status', measures: { total: { sum: 'cost' } } });
+  });
+
   it('a reply without groups is bad_response', async () => {
     server.reply({ status: 200, json: { whatever: true } }, { status: 200, json: { groups: 'x' } });
     for (let i = 0; i < 2; i += 1) {

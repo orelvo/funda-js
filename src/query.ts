@@ -302,12 +302,15 @@ export class Query<T = Record<string, unknown>> {
     const { state } = this;
     const unusable = state.sort.length > 0 ? 'orderBy()' : state.limit !== undefined ? 'limit()' : state.checkTypes ? 'checkTypes()' : '';
     if (unusable !== '') throw new FundaUsageError(`aggregate() cannot be used on a query with ${unusable}.`);
-    if (!isObject(params)) throw new FundaUsageError('aggregate() takes { measures, group_by?, where?, mine? }.');
-    for (const key of Object.keys(params)) {
+    const signal = options?.signal;
+    // Plain first: the checks below, and the request, all see this one copy of the parameters.
+    const plain = toPlainForCheck(params);
+    if (!isObject(plain)) throw new FundaUsageError('aggregate() takes { measures, group_by?, where?, mine? }.');
+    for (const key of Object.keys(plain)) {
       // Refused rather than dropped: the server answers 400 for other keys, and dropping one silently is worse.
       if (!AGGREGATE_KEYS.includes(key)) throw new FundaUsageError(`aggregate() does not take "${key}"; only ${AGGREGATE_KEYS.join(', ')}.`);
     }
-    const { where, mine, group_by, measures } = params;
+    const { where, mine, group_by, measures } = plain as unknown as AggregateParams;
     if (mine !== undefined && mine !== false) throw new FundaUsageError(`mine ${MINE_NEEDS_MEMBER}`);
     if (where !== undefined && state.nodes.length > 0) {
       throw new FundaUsageError('aggregate() got a where both from the query and from its parameters; give one.');
@@ -317,7 +320,7 @@ export class Query<T = Record<string, unknown>> {
     const body = buildAggregateBody(state, { where, mine, group_by, measures });
     if (body.where !== undefined) assertFilter(body.where, 'where');
     const path = collectionPath(this.context.name) + '/aggregate';
-    const reply = await this.context.request({ method: 'POST', path, body, signal: options?.signal });
+    const reply = await this.context.request({ method: 'POST', path, body, signal });
     if (!isObject(reply) || !Array.isArray(reply.groups)) throw badResponse(200);
     return reply as AggregateResult;
   }
