@@ -148,13 +148,14 @@ async function send<T>(context: QueryContext, body: QueryBody, signal: AbortSign
   return reply as unknown as FundaPage<T>;
 }
 
-/** `collection.query(body)`: a body written by hand. Checked like a chained query, then sent as given. */
+/** `collection.query(body)`: a body written by hand. Made plain, checked like a chained query, then sent. */
 export async function sendRawQuery<T>(context: QueryContext, raw: QueryBody, options?: CallOptions): Promise<FundaPage<T>> {
-  if (!isObject(raw)) throw new FundaUsageError('query() takes the query body as an object.');
-  const body: Record<string, unknown> = {};
-  for (const key of Object.keys(raw)) body[key] = raw[key];
+  const signal = options?.signal;
+  // Plain first: every check below, and the request, see this one copy (a toJSON cannot swap the body afterwards).
+  const body = toPlainForCheck(raw);
+  if (!isObject(body)) throw new FundaUsageError('query() takes the query body as an object.');
   if (body.mine !== undefined && body.mine !== false) throw new FundaUsageError(`mine ${MINE_NEEDS_MEMBER}`);
-  return send<T>(context, checked(body as QueryBody), options?.signal);
+  return send<T>(context, checked(body as QueryBody), signal);
 }
 
 export const EMPTY_STATE: QueryState = { nodes: [], sort: [], mine: false, checkTypes: false };

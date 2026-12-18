@@ -342,6 +342,38 @@ describe('sending queries', () => {
     });
   });
 
+  it('a raw query body is made plain before it is checked: toJSON cannot swap it afterwards', async () => {
+    const good = { where: and(c1), limit: 2 };
+    class Body {
+      limit = 1;
+      constructor(private readonly becomes: unknown) {}
+      toJSON(): unknown {
+        return this.becomes;
+      }
+    }
+    const refusedBodies = [
+      new Body({ mine: true }),
+      new Body({ where: and({ field: 'a', operator: 'eqq', value: 1 }) }),
+      new Body(undefined),
+      new Body([good]),
+      { sort: [{ field: 'a', toJSON: () => ({ field: 'a', direction: 'up' }) }] },
+      { sort: [{ field: 'a', toJSON: () => undefined }] },
+      { where: { logic: 'and', filters: [{ field: 'a', operator: 'eq', value: 1, toJSON: () => undefined }] } },
+      { limit: 1, toJSON: () => ({ mine: true }) },
+    ];
+    for (const body of refusedBodies) {
+      expect(await rejection(tickets.query(body as never))).toBeInstanceOf(FundaUsageError);
+    }
+    expect(server.requests).toHaveLength(0);
+
+    server.reply({ status: 200, json: { items: [], next: 'CUR1' } }, { status: 200, json: { items: [], next: null } });
+    const page = await tickets.query(new Body(good) as never);
+    expect(sentBody(0)).toEqual(good);
+    good.limit = 99;
+    await page.nextPage();
+    expect(sentBody(1)).toEqual({ where: and(c1), limit: 2, after: 'CUR1' });
+  });
+
   it('signals pass through', async () => {
     const controller = new AbortController();
     server.reply({ status: 200, json: { items: [], next: 'CUR1' } });
