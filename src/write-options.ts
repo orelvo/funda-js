@@ -1,3 +1,4 @@
+import { assertFilter } from './check';
 import type { CallOptions, UpdateOps } from './collection';
 import { FundaUsageError } from './errors';
 import { toPlain } from './serialize';
@@ -114,8 +115,16 @@ export interface Control {
   signal: AbortSignal | undefined;
 }
 
-/** Reads each option exactly once; callers use the result and never go back to `options`. */
-export function controlKeys(options: PutOptions | undefined, allowIfAbsent = false): Control {
+/**
+ * Reads each option exactly once; callers use the result and never go back to `options`.
+ * The condition is checked here under `ifPrefix`; a batch passes null and checks it on commit instead,
+ * when it knows the position of the op.
+ */
+export function controlKeys(
+  options: PutOptions | undefined,
+  allowIfAbsent = false,
+  ifPrefix: string | null = 'if',
+): Control {
   const control: Control = { body: {}, ifAbsent: false, signal: undefined };
   if (options === undefined) return control;
   // A plain object only: an array or a Map has no option keys, and would pass as "no condition".
@@ -130,7 +139,10 @@ export function controlKeys(options: PutOptions | undefined, allowIfAbsent = fal
   const ifVersion = options.ifVersion;
   const ifAbsent = options.ifAbsent;
   control.signal = options.signal;
-  if (condition !== undefined) control.body.if = toIfGroup(condition);
+  if (condition !== undefined) {
+    control.body.if = toIfGroup(condition);
+    if (ifPrefix !== null) assertFilter(control.body.if, ifPrefix);
+  }
   if (ifVersion !== undefined) {
     const valid = typeof ifVersion === 'bigint' ? ifVersion > 0n : Number.isSafeInteger(ifVersion) && ifVersion > 0;
     if (!valid) throw new FundaUsageError('ifVersion must be a positive integer (a number or a BigInt).');

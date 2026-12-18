@@ -331,6 +331,19 @@ describe('collection', () => {
       expect(server.requests).toHaveLength(1);
     });
 
+    it('a bad if never leaves', async () => {
+      const misspelt = { field: 'a', operator: 'eqq', value: 1 };
+      const errors = await refusedLocally(
+        () => tickets.update('t1', { set: { a: 1 } }, { if: misspelt }),
+        () => tickets.put('t1', { a: 1 }, { if: misspelt }),
+        () => tickets.remove('t1', { if: { logic: 'and', filters: [open, misspelt] } }),
+        () => tickets.remove('t1', { if: { $or: [open] } as never }),
+      );
+      expect(errors[0]?.issues?.[0]?.path).toBe('if.filters[0].operator');
+      expect(errors[1]?.issues?.[0]?.path).toBe('if.filters[0].operator');
+      expect(errors[2]?.issues?.[0]?.path).toBe('if.filters[1].operator');
+    });
+
     it('reserved keys coming out of toJSON are refused', async () => {
       await refusedLocally(
         () => tickets.put('t1', { toJSON: () => ({ if_version: 9 }) } as never, { ifVersion: 3 }),

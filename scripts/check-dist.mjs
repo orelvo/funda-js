@@ -1,7 +1,7 @@
 // Checks the build output. Plain Node, no packages. Prints every failed rule and exits non-zero.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { runInNewContext } from 'node:vm';
+import { createContext, runInContext, runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { ESM_BUNDLE, GLOBAL_BUNDLE } from './bundles.mjs';
 
@@ -72,26 +72,68 @@ const loaders = {
   [ESM_BUNDLE]: () => import(new URL(ESM_BUNDLE, dist).href),
   'index.cjs': async () => createRequire(import.meta.url)(new URL('index.cjs', dist).pathname),
 };
+// A guard that only exists in src is no guard: the bundler once dropped one as dead code.
+// So the refusals below are asserted on every built file, the global bundle included.
+const noNetwork = () => Promise.reject(new Error('check-dist never talks to a network'));
+// `local` rebuilds a value inside the realm of the built code (the global bundle runs in its own context).
+async function checkGuards(name, built, local = (value) => value) {
+  // True when the call is refused locally: it throws or rejects with a FundaUsageError.
+  const refused = async (call) => {
+    try {
+      await call();
+    } catch (error) {
+      return error instanceof built.FundaUsageError ? error : false;
+    }
+    return false;
+  };
+  const client = built.createFunda({ url: 'https://funda.example', key: 'fk_anon_test_checkdist' });
+  const guards = {
+    'a lone surrogate as a collection name': () => client.collection('\ud800'),
+    '".." as a collection name': () => client.collection('..'),
+    '".." as a document id': () => client.collection('tickets').get('..'),
+    'a reserved top-level key in a document': () => client.collection('tickets').add(local({ if_version: 1 })),
+  };
+  for (const [what, call] of Object.entries(guards)) {
+    if (!(await refused(call))) fail(6, `dist/${name} accepts ${what}`);
+  }
+  // The bundled filter validator is really in there: a misspelt operator is named with its position.
+  const misspelt = await refused(() =>
+    client.collection('tickets').remove('t1', local({ if: { field: 'a', operator: 'eqq', value: 1 } })),
+  );
+  if (!misspelt || misspelt.issues?.[0]?.path !== 'if.filters[0].operator') {
+    fail(6, `dist/${name} does not refuse a misspelt operator in a condition`);
+  }
+  const mongo = await refused(() =>
+    client.collection('tickets').remove('t1', local({ if: { logic: 'and', filters: [{ $or: [] }] } })),
+  );
+  if (!mongo || !mongo.issues?.some((issue) => issue.path === 'if.filters[0].$or')) {
+    fail(6, `dist/${name} does not run the filter validator on a condition`);
+  }
+}
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = noNetwork;
 for (const [name, load] of Object.entries(loaders)) {
   if (missing.includes(name)) continue;
   try {
     const built = await load();
     const names = Object.keys(built).sort();
     if (names.join() !== PUBLIC.join()) fail(6, `dist/${name} exports [${names}], expected [${PUBLIC}]`);
-    // A guard that only exists in src is no guard: the bundler once dropped this one as dead code.
-    const refused = (call) => {
-      try {
-        call();
-      } catch (error) {
-        return error instanceof built.FundaUsageError;
-      }
-      return false;
-    };
-    const client = built.createFunda({ url: 'https://funda.example', key: 'fk_anon_test_checkdist' });
-    if (!refused(() => client.collection('\ud800'))) fail(6, `dist/${name} accepts a lone surrogate as a collection name`);
-    if (!refused(() => client.collection('..'))) fail(6, `dist/${name} accepts ".." as a collection name`);
+    await checkGuards(name, built);
   } catch (error) {
     fail(6, `dist/${name} does not load: ${error}`);
+  }
+}
+globalThis.fetch = realFetch;
+if (!missing.includes(GLOBAL_BUNDLE)) {
+  try {
+    // Unlike rule 3 this context has the two platform globals the client needs to get as far as a guard.
+    const sandbox = { URL, fetch: noNetwork };
+    const context = createContext(sandbox);
+    runInContext(read(GLOBAL_BUNDLE), context);
+    await checkGuards(GLOBAL_BUNDLE, sandbox.Funda, (value) => runInContext(`(${JSON.stringify(value)})`, context));
+  } catch (error) {
+    fail(6, `dist/${GLOBAL_BUNDLE} fails the guard checks: ${error}`);
   }
 }
 
