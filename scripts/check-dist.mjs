@@ -1,5 +1,6 @@
 // Checks the build output. Plain Node, no packages. Prints every failed rule and exits non-zero.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { ESM_BUNDLE, GLOBAL_BUNDLE } from './bundles.mjs';
@@ -62,6 +63,32 @@ for (const name of scripts) {
 }
 for (const name of [...types, ...scripts]) {
   if (read(name).includes('__FUNDA_JS_VERSION__')) fail('5c', `dist/${name} still has __FUNDA_JS_VERSION__`);
+}
+
+// 6. Each module build loads and exposes exactly the public names.
+const PUBLIC = ['FundaError', 'FundaUsageError', 'VERSION', 'createFunda'];
+const loaders = {
+  'index.js': () => import(new URL('index.js', dist).href),
+  [ESM_BUNDLE]: () => import(new URL(ESM_BUNDLE, dist).href),
+  'index.cjs': async () => createRequire(import.meta.url)(new URL('index.cjs', dist).pathname),
+};
+for (const [name, load] of Object.entries(loaders)) {
+  if (missing.includes(name)) continue;
+  try {
+    const names = Object.keys(await load()).sort();
+    if (names.join() !== PUBLIC.join()) fail(6, `dist/${name} exports [${names}], expected [${PUBLIC}]`);
+  } catch (error) {
+    fail(6, `dist/${name} does not load: ${error}`);
+  }
+}
+
+// 7. Nothing Node-only and nothing from the test helpers was bundled.
+for (const name of scripts) {
+  const code = read(name);
+  if (/["'`]node:/.test(code)) fail(7, `dist/${name} refers to a node: module`);
+  for (const helper of ['fake-server', '__fixtures__']) {
+    if (code.includes(helper)) fail(7, `dist/${name} contains "${helper}"`);
+  }
 }
 
 if (failures.length > 0) {
