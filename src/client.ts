@@ -1,3 +1,4 @@
+import { Batch } from './batch';
 import { Collection } from './collection';
 import { FundaUsageError } from './errors';
 import { assertFetch, createRequest } from './request';
@@ -14,6 +15,8 @@ export interface FundaOptions {
 
 export interface Funda {
   collection<T = Record<string, unknown>>(name: string): Collection<T>;
+  /** Starts a batch: several writes in one transaction. */
+  batch(): Batch;
 }
 
 /** Conservative on purpose: anything with a `document` or a worker scope counts as a browser. */
@@ -70,5 +73,6 @@ export function createFunda(options: FundaOptions): Funda {
       checkCollection(name);
       return new Collection<T>(request, name, warnTypeMismatch ? onPage : undefined);
     },
+    batch: () => new Batch(request),
   };
 }

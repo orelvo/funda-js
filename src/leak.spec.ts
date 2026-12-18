@@ -1,7 +1,7 @@
 // The key may appear in the apikey header and nowhere else. Same rule as Funda's own keyleaktest:
 // no output may contain any 16 consecutive characters of the key.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFunda } from './client';
+import { createFunda, type Funda } from './client';
 import type { Collection } from './collection';
 import { FundaError, FundaUsageError } from './errors';
 import { type FakeReply, type FakeServer, startFakeServer } from './testing/fake-server';
@@ -41,13 +41,15 @@ async function thrownBy(call: () => unknown): Promise<unknown> {
 
 describe('the key never leaks', () => {
   let server: FakeServer;
+  let funda: Funda;
   let tickets: Collection;
   let consoleSpies: Array<ReturnType<typeof vi.spyOn>>;
 
   beforeEach(async () => {
     consoleSpies = CONSOLE_METHODS.map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
     server = await startFakeServer();
-    tickets = createFunda({ url: server.url, key: TEST_SVC_KEY }).collection('tickets');
+    funda = createFunda({ url: server.url, key: TEST_SVC_KEY });
+    tickets = funda.collection('tickets');
   });
   afterEach(async () => {
     vi.unstubAllGlobals();
@@ -73,6 +75,14 @@ describe('the key never leaks', () => {
     () => tickets.where('status', '=', 'open').list({ count: true }),
     () => tickets.where('status', '=', 'open').count(),
     () => tickets.query({ where: { logic: 'and', filters: [{ field: 'a', operator: 'eq', value: 1 }] }, limit: 1 }),
+    () =>
+      funda
+        .batch()
+        .add('orders', { item: 'A12' })
+        .put('items', 'A12', { stock: 5 }, { ifVersion: 2 })
+        .update('items', 'A13', { inc: { stock: -1 } }, { if: { field: 'stock', operator: 'gte', value: 1 } })
+        .remove('orders', 'o1')
+        .commit(),
   ];
   /** A reply every call above accepts as a success. */
   const OK = { status: 200, json: { items: [], next: null, count: 0, groups: [], ok: true, results: [] } };
@@ -250,6 +260,41 @@ describe('the key never leaks', () => {
     const error = await thrownBy(() => page.nextPage());
     expect((error as FundaError).code).toBe('network');
     scanError(error, TEST_SVC_KEY);
+  });
+
+  it('batch failures do not carry the key', async () => {
+    const replies: FakeReply[] = [
+      { status: 409, json: { ok: false, failed: { index: 0, code: 'version_conflict', message: 'version is 5' } } },
+      {
+        status: 422,
+        json: {
+          ok: false,
+          failed: { index: 1, code: 'invalid', message: 'm', fields: [{ index: 1, path: 'qty', code: 'wrong_type', message: 'm' }] },
+        },
+      },
+      { status: 200, json: { ok: false, failed: { index: 0, code: 'forbidden', message: '' } } },
+      { status: 200, json: { ok: true } },
+      { status: 403, json: { code: 'forbidden', message: '' } },
+    ];
+    for (const reply of replies) {
+      server.reply(reply);
+      const error = await thrownBy(() => funda.batch().add('orders', { a: 1 }).put('items', 'A12', { b: 2 }).commit());
+      expect(error).toBeInstanceOf(FundaError);
+      scanError(error, TEST_SVC_KEY);
+    }
+    const local = [
+      () => funda.batch().add('..', {}),
+      () => funda.batch().add('orders', { if_version: 1 }),
+      () => funda.batch().update('items', 'A', { set: { a: 1 }, op: 'delete' } as never),
+      () => funda.batch().remove('items', 'A', { if: { field: 'a', operator: 'eqq', value: 1 } }).commit(),
+      () => funda.batch().commit(),
+    ];
+    for (const call of local) {
+      const error = await thrownBy(call);
+      expect(error).toBeInstanceOf(FundaUsageError);
+      scanError(error, TEST_SVC_KEY);
+    }
+    expect(server.requests).toHaveLength(replies.length);
   });
 
   it('nothing is written to the console', async () => {

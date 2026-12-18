@@ -41,9 +41,21 @@ if (missing.length === 0) {
   }
 
   // 4. The module bundle imports nothing.
-  const esm = read(ESM_BUNDLE);
+  // The patterns are deliberately crude. One error message inside the inlined @orelvo/data-transform
+  // (dayRange: `"to" (...) is before "from" (...)`) reads like an import to the first of them; that exact
+  // text, and nothing else, is taken out before matching. A string of our own that trips a pattern gets reworded.
+  const NOT_AN_IMPORT = ['is before "from" ('];
+  const esm = NOT_AN_IMPORT.reduce((code, text) => code.split(text).join(''), read(ESM_BUNDLE));
   for (const pattern of [/\bfrom\s*["']/, /\bimport\s*["'(]/, /\brequire\s*\(/]) {
     if (pattern.test(esm)) fail(4, `dist/${ESM_BUNDLE} matches ${pattern}`);
+  }
+  // The same thing, asked of the module system: loaded from a data: URL, a module cannot reach any
+  // relative file or installed package, so it only loads if it imports none.
+  try {
+    const loaded = await import('data:text/javascript;base64,' + readFileSync(new URL(ESM_BUNDLE, dist)).toString('base64'));
+    if (typeof loaded.createFunda !== 'function') fail(4, `dist/${ESM_BUNDLE} loaded on its own has no createFunda`);
+  } catch (error) {
+    fail(4, `dist/${ESM_BUNDLE} does not load on its own: ${error}`);
   }
 }
 
@@ -92,6 +104,14 @@ async function checkGuards(name, built, local = (value) => value) {
     '".." as a collection name': () => client.collection('..'),
     '".." as a document id': () => client.collection('tickets').get('..'),
     'a reserved top-level key in a document': () => client.collection('tickets').add(local({ if_version: 1 })),
+    '".." as a collection name in a batch entry': () => client.batch().add('..', local({ a: 1 })),
+    '".." as a document id in a batch entry': () => client.batch().remove('items', '..'),
+    'a reserved key in a batch document': () => client.batch().add('orders', local({ if_version: 1 })),
+    'an op key smuggled into a batch update': () =>
+      client.batch().update('items', 'A12', local({ set: { a: 1 }, op: 'delete', collection: 'admins' })),
+    'a misspelt operator in a batch condition': () =>
+      client.batch().remove('items', 'A12', local({ if: { field: 'a', operator: 'eqq', value: 1 } })).commit(),
+    'a misspelt operator in a query': () => client.collection('tickets').where('a', 'eqq', 1).list(),
   };
   for (const [what, call] of Object.entries(guards)) {
     if (!(await refused(call))) fail(6, `dist/${name} accepts ${what}`);
