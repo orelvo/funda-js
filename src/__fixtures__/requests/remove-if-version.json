@@ -1,0 +1,6 @@
+{
+  "method": "DELETE",
+  "path": "/docs/v1/tickets/t1",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "bodyText": "{\"if_version\":4}"
+}

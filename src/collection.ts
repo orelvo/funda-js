@@ -1,7 +1,6 @@
-import { FundaUsageError } from './errors';
 import type { RequestFn } from './request';
-import { toPlain } from './serialize';
 import { collectionPath, docPath } from './url';
+import { controlKeys, plainDocument, plainUpdateOps, type PutOptions, type WriteOptions } from './write-options';
 
 /** A document as the server returns it: the caller's content is in `data`. Field names are the server's. */
 export interface FundaDoc<T> {
@@ -22,33 +21,6 @@ export interface UpdateOps {
 
 export interface CallOptions {
   signal?: AbortSignal;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** The document as plain data (its toJSON already applied). Only the result is used from here on. */
-function plainDocument(doc: unknown, where: string): Record<string, unknown> {
-  const plain = toPlain(doc);
-  if (!isPlainObject(plain)) throw new FundaUsageError(`${where} must be a plain object.`);
-  return plain;
-}
-
-const UPDATE_KEYS = ['set', 'unset', 'inc'] as const;
-
-/** A new object holding only set / unset / inc; the caller's object is never spread into a request body. */
-function plainUpdateOps(ops: unknown): UpdateOps {
-  const plain = toPlain(ops);
-  if (!isPlainObject(plain)) throw new FundaUsageError('The update must be an object with set, unset or inc.');
-  for (const key of Object.keys(plain)) {
-    if (!(UPDATE_KEYS as readonly string[]).includes(key)) {
-      throw new FundaUsageError(`An update takes only set, unset and inc; "${key}" is not one of them.`);
-    }
-  }
-  const body: Record<string, unknown> = {};
-  for (const key of UPDATE_KEYS) if (plain[key] !== undefined) body[key] = plain[key];
-  return body as UpdateOps;
 }
 
 export class Collection<T = Record<string, unknown>> {
@@ -74,20 +46,31 @@ export class Collection<T = Record<string, unknown>> {
   }
 
   /** Replaces the whole document, or creates it. */
-  async put(id: string, doc: T, options?: CallOptions): Promise<FundaDoc<T>> {
+  async put(id: string, doc: T, options?: PutOptions): Promise<FundaDoc<T>> {
     const path = docPath(this.name, id);
-    const body = plainDocument(doc, 'The document');
-    return (await this.request({ method: 'PUT', path, body, signal: options?.signal })) as FundaDoc<T>;
+    // The order matters: plain data first, then the control keys on top of it, one by one.
+    const body: Record<string, unknown> = plainDocument(doc, 'The document');
+    const control = controlKeys(options, true);
+    if (control.if !== undefined) body.if = control.if;
+    if (control.if_version !== undefined) body.if_version = control.if_version;
+    const headers = options?.ifAbsent ? ({ 'if-none-match': '*' } as const) : undefined;
+    return (await this.request({ method: 'PUT', path, body, headers, signal: options?.signal })) as FundaDoc<T>;
   }
 
-  async update(id: string, ops: UpdateOps, options?: CallOptions): Promise<FundaDoc<T>> {
+  async update(id: string, ops: UpdateOps, options?: WriteOptions): Promise<FundaDoc<T>> {
     const path = docPath(this.name, id);
-    const body = plainUpdateOps(ops);
+    const body = plainUpdateOps(ops) as Record<string, unknown>;
+    const control = controlKeys(options);
+    if (control.if !== undefined) body.if = control.if;
+    if (control.if_version !== undefined) body.if_version = control.if_version;
     return (await this.request({ method: 'PATCH', path, body, signal: options?.signal })) as FundaDoc<T>;
   }
 
-  async remove(id: string, options?: CallOptions): Promise<void> {
+  /** Sends a body only when a condition was asked for. */
+  async remove(id: string, options?: WriteOptions): Promise<void> {
     const path = docPath(this.name, id);
-    await this.request({ method: 'DELETE', path, signal: options?.signal });
+    const control = controlKeys(options);
+    const body = Object.keys(control).length > 0 ? control : undefined;
+    await this.request({ method: 'DELETE', path, body, signal: options?.signal });
   }
 }

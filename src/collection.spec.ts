@@ -170,4 +170,162 @@ describe('collection', () => {
       expect((await tickets.get('t1')).future_field).toBe(1);
     });
   });
+
+  describe('conditional writes and reserved keys', () => {
+    const open = { field: 'status', operator: 'eq', value: 'open' };
+    const sentBody = (index = 0) => JSON.parse(server.requests[index]!.bodyText) as Record<string, unknown>;
+
+    it('put with ifVersion', async () => {
+      server.reply({ status: 200, json: doc() });
+      await tickets.put('t1', { title: 'x' }, { ifVersion: 3 });
+      expectRequest(server.requests[0]!, 'put-if-version');
+    });
+
+    it('put with if', async () => {
+      server.reply({ status: 200, json: doc() });
+      await tickets.put('t1', { title: 'x' }, { if: open });
+      expectRequest(server.requests[0]!, 'put-if');
+    });
+
+    it('put with ifAbsent', async () => {
+      server.reply({ status: 201, json: doc() });
+      await tickets.put('fixed-id', { title: 'x' }, { ifAbsent: true });
+      expectRequest(server.requests[0]!, 'put-if-absent');
+    });
+
+    it('ifAbsent reports exists', async () => {
+      server.reply({ status: 412, json: { code: 'exists', message: '' } });
+      const error = await tickets.put('fixed-id', { title: 'x' }, { ifAbsent: true }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(FundaError);
+      expect(error).toMatchObject({ code: 'exists', status: 412 });
+    });
+
+    it('ifAbsent cannot be combined', async () => {
+      await refusedLocally(
+        () => tickets.put('t1', { title: 'x' }, { ifAbsent: true, if: open }),
+        () => tickets.put('t1', { title: 'x' }, { ifAbsent: true, ifVersion: 1 }),
+      );
+    });
+
+    it('ifAbsent is only for put', async () => {
+      await refusedLocally(
+        () => tickets.update('t1', { set: { a: 1 } }, { ifAbsent: true } as never),
+        () => tickets.remove('t1', { ifAbsent: true } as never),
+      );
+    });
+
+    it('update with if and ifVersion', async () => {
+      server.reply({ status: 200, json: doc() });
+      await tickets.update('t1', { set: { status: 'done' }, inc: { reopen: 1 } }, { if: open, ifVersion: 4 });
+      expectRequest(server.requests[0]!, 'update-if');
+    });
+
+    it('remove with ifVersion', async () => {
+      server.reply({ status: 204 });
+      await tickets.remove('t1', { ifVersion: 4 });
+      expectRequest(server.requests[0]!, 'remove-if-version');
+    });
+
+    it('ifVersion must be a positive integer or bigint', async () => {
+      await refusedLocally(
+        () => tickets.put('t1', { title: 'x' }, { ifVersion: 0 }),
+        () => tickets.update('t1', { set: { a: 1 } }, { ifVersion: 1.5 }),
+        () => tickets.remove('t1', { ifVersion: '3' as never }),
+      );
+    });
+
+    it('a misspelt write option is refused instead of writing without the condition', async () => {
+      const [error] = await refusedLocally(() => tickets.put('t1', { title: 'x' }, { ifVerson: 3 } as never));
+      expect(error?.message).toContain('ifVerson');
+    });
+
+    it('top-level if and if_version are refused in documents (reserved keys)', async () => {
+      const errors = await refusedLocally(
+        () => tickets.add({ if: 1 } as never),
+        () => tickets.add([{ ok: 1 }, { if_version: 2 }] as never),
+        () => tickets.put('t1', { if_version: 1 } as never),
+      );
+      expect(errors[0]?.message).toContain('"if"');
+      expect(errors[1]?.message).toContain('"if_version"');
+      expect(errors[2]?.message).toContain('"if_version"');
+    });
+
+    it('nested if is fine', async () => {
+      server.reply({ status: 201, json: doc() });
+      await tickets.add({ rule: { if: 1, if_version: 2 } });
+      expect(sentBody()).toEqual({ rule: { if: 1, if_version: 2 } });
+    });
+
+    it('update paths may not start at the reserved names', async () => {
+      await refusedLocally(
+        () => tickets.update('t1', { set: { if: 1 } }),
+        () => tickets.update('t1', { set: { 'if.x': 1 } }),
+        () => tickets.update('t1', { inc: { if_version: 1 } }),
+        () => tickets.update('t1', { unset: ['if'] }),
+      );
+    });
+
+    it('update paths may contain the names deeper', async () => {
+      server.reply({ status: 200, json: doc() });
+      await tickets.update('t1', { set: { 'rule.if': 1 }, unset: ['a.if_version'] });
+      expect(sentBody()).toEqual({ set: { 'rule.if': 1 }, unset: ['a.if_version'] });
+    });
+
+    it("a toJSON document keeps its condition (toJSON cannot swallow if_version or if)", async () => {
+      const sneaky = () => ({
+        a: 1,
+        toJSON() {
+          return { title: 'x' };
+        },
+      });
+      server.reply({ status: 200, json: doc() }, { status: 200, json: doc() });
+      await tickets.put('t1', sneaky() as never, { ifVersion: 3 });
+      expect(sentBody(0)).toEqual({ title: 'x', if_version: 3 });
+      await tickets.put('t1', sneaky() as never, { if: open });
+      expect(sentBody(1)).toEqual({ title: 'x', if: { logic: 'and', filters: [open] } });
+    });
+
+    it('reserved keys coming out of toJSON are refused', async () => {
+      await refusedLocally(
+        () => tickets.put('t1', { toJSON: () => ({ if_version: 9 }) } as never, { ifVersion: 3 }),
+        () => tickets.add({ toJSON: () => ({ if: 1 }) } as never),
+      );
+    });
+
+    it('update control keys cannot be smuggled in ops (reserved keys)', async () => {
+      const smuggled = { set: { a: 1 }, if_version: 9 } as never;
+      const errors = await refusedLocally(
+        () => tickets.update('t1', smuggled),
+        () => tickets.update('t1', smuggled, { ifVersion: 3 }),
+        () => tickets.update('t1', { set: { a: 1 }, if: { logic: 'and', filters: [] } } as never, { ifVersion: 3 }),
+        () => tickets.update('t1', { toJSON: () => ({ set: { a: 1 }, if_version: 9 }) } as never, { ifVersion: 3 }),
+      );
+      expect(errors[0]?.message).toContain('if_version');
+      expect(errors[1]?.message).toContain('if_version');
+    });
+
+    it('if works when the server supports it', async () => {
+      server.reply({ status: 200, json: doc() }, { status: 200, json: doc() }, { status: 204 });
+      expect(await tickets.put('t1', { title: 'x' }, { if: open })).toEqual(doc());
+      expect(await tickets.update('t1', { set: { a: 1 } }, { if: open })).toEqual(doc());
+      expect(await tickets.remove('t1', { if: open })).toBeUndefined();
+    });
+
+    it('if surfaces 501 as not_implemented', async () => {
+      const notYet = { status: 501, json: { code: 'not_implemented', message: 'if is not available yet' } };
+      server.reply(notYet, notYet, notYet);
+      const calls = [
+        () => tickets.put('t1', { title: 'x' }, { if: open }),
+        () => tickets.update('t1', { set: { a: 1 } }, { if: open }),
+        () => tickets.remove('t1', { if: open }),
+      ];
+      for (const [index, call] of calls.entries()) {
+        const error = await call().catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(FundaError);
+        expect(error).toMatchObject({ code: 'not_implemented', status: 501 });
+        expect(sentBody(index).if).toEqual({ logic: 'and', filters: [open] });
+      }
+      expect(server.requests).toHaveLength(3);
+    });
+  });
 });
