@@ -77,9 +77,11 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-/** Whole seconds only; any other spelling is `undefined`. */
+/** Whole seconds a number can hold exactly; anything else is `undefined`. */
 function parseRetryAfter(header: string | null | undefined): number | undefined {
-  return typeof header === 'string' && /^\d+$/.test(header) ? Number(header) : undefined;
+  if (typeof header !== 'string' || !/^\d+$/.test(header)) return undefined;
+  const seconds = Number(header);
+  return Number.isSafeInteger(seconds) ? seconds : undefined;
 }
 
 /** `body` is the parsed JSON object of a failed reply. */

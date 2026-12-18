@@ -100,6 +100,11 @@ describe('errors', () => {
       expect(retryAfter(header)).toBeUndefined();
     }
     expect(badResponse(429, '7').retryAfter).toBe(7);
+    // Digits only, but no JavaScript number holds it exactly.
+    expect(retryAfter('99999999999999999999999')).toBeUndefined();
+    expect(retryAfter('9007199254740992')).toBeUndefined();
+    expect(retryAfter('9007199254740991')).toBe(9007199254740991);
+    expect(badResponse(429, '99999999999999999999999').retryAfter).toBeUndefined();
   });
 
   it('networkError keeps only the name', () => {
