@@ -1,6 +1,6 @@
 import { assertFilter } from './check';
 import type { CallOptions, UpdateOps } from './collection';
-import { badResponse, fromResponseBody, FundaUsageError } from './errors';
+import { badResponse, clip, fromResponseBody, FundaUsageError } from './errors';
 import type { RequestFn } from './request';
 import { checkCollection, checkId } from './url';
 import { controlKeys, plainDocument, plainUpdateOps, type Control, type WriteOptions } from './write-options';
@@ -53,7 +53,7 @@ export class Batch {
           throw new FundaUsageError('ifAbsent cannot be used in a batch (it is a request header); use collection.put().');
         }
         if (!OPTION_KEYS.includes(key)) {
-          throw new FundaUsageError(`"${key}" is not a batch write option; only if and ifVersion are.`);
+          throw new FundaUsageError(`"${clip(key)}" is not a batch write option; only if and ifVersion are.`);
         }
       }
     }

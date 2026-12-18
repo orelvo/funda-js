@@ -298,6 +298,53 @@ describe('the key never leaks', () => {
     expect(server.requests).toHaveLength(replies.length);
   });
 
+  it('a key pasted where a name belongs is not echoed back whole by a local error', async () => {
+    // Local messages name the offending option, key or operator. If that "name" is a key that was
+    // pasted into the wrong place, only its first characters are shown, never 16 in a row.
+    const KEY = TEST_SVC_KEY;
+    const open = { field: 'status', operator: 'eq', value: 'open' };
+    const positions: Record<string, () => unknown> = {
+      'write option name': () => tickets.put('t1', { a: 1 }, { [KEY]: 1 } as never),
+      'update key': () => tickets.update('t1', { set: { a: 1 }, [KEY]: 1 } as never),
+      'update path under a reserved name': () => tickets.update('t1', { set: { [`if.${KEY}`]: 1 } }),
+      'unset path under a reserved name': () => tickets.update('t1', { unset: [`if_version.${KEY}`] }),
+      'batch option name': () => funda.batch().remove('items', 'A', { [KEY]: 1 } as never),
+      'batch update key': () => funda.batch().update('items', 'A', { set: { a: 1 }, [KEY]: 1 } as never),
+      'aggregate parameter name': () => tickets.aggregate({ measures: { n: 'count' }, [KEY]: 1 } as never),
+      'measure name': () => tickets.aggregate({ measures: { [`1${KEY}`]: 'count' } }),
+      'measure name with a bad value': () => tickets.aggregate({ measures: { [`m${KEY}`.slice(0, 60)]: 5 } } as never),
+      'comparison name': () => tickets.where('a', KEY),
+      'unknown key in a condition': () => tickets.where({ ...open, [KEY]: 1 } as never).list(),
+      'unknown key in a group': () => tickets.query({ where: { logic: 'and', filters: [open], [KEY]: 1 } } as never),
+      'unknown key in a write condition': () => tickets.remove('t1', { if: { ...open, [KEY]: 1 } as never }),
+      'unknown key in a batch condition': () => funda.batch().remove('items', 'A', { if: { ...open, [KEY]: 1 } as never }).commit(),
+      'operator name': () => tickets.where('a', KEY, 1).list(),
+      'type name': () => tickets.where('a', '=', 1, { type: KEY as never }),
+      'dataType in a tree': () => tickets.where({ ...open, dataType: KEY } as never).list(),
+      'logic name': () => tickets.where({ logic: KEY, filters: [open] } as never).list(),
+      'sort direction': () => tickets.query({ sort: [{ field: 'a', direction: KEY }] } as never),
+      'document field holding an unsafe integer': () => tickets.put('t1', { [KEY]: 2 ** 53 }),
+      'document field holding a cycle': () => {
+        const doc: Record<string, unknown> = {};
+        doc[KEY] = doc;
+        return tickets.add(doc);
+      },
+      'field name of a condition': () => tickets.where(KEY, '='),
+    };
+    for (const [position, call] of Object.entries(positions)) {
+      const error = await thrownBy(call);
+      expect(error, position).toBeInstanceOf(FundaUsageError);
+      for (const text of errorTexts(error)) expect(leaks(text, KEY), `${position}: ${text.slice(0, 120)}`).toBe(false);
+    }
+    expect(server.requests).toHaveLength(0);
+
+    // What is shown instead: the first characters and an ellipsis, enough to recognise a typo.
+    const shown = (await thrownBy(positions['write option name']!)) as FundaUsageError;
+    expect(shown.message).toContain(KEY.slice(0, 12) + '…');
+    const short = (await thrownBy(() => tickets.put('t1', { a: 1 }, { ifVerson: 3 } as never))) as FundaUsageError;
+    expect(short.message).toContain('"ifVerson"');
+  });
+
   it('nothing is written to the console', async () => {
     for (const call of everyCall()) {
       server.reply(OK);

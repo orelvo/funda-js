@@ -1,7 +1,7 @@
 import { dayRange } from '@orelvo/data-transform';
 import { assertFilter, assertSort } from './check';
 import type { CallOptions, FundaDoc } from './collection';
-import { badResponse, FundaUsageError } from './errors';
+import { badResponse, clip, FundaUsageError } from './errors';
 import type { RequestFn } from './request';
 import { toPlainForCheck } from './serialize';
 import { checkTypeName, cond, type Comparison, type CondOptions } from './tree';
@@ -98,11 +98,11 @@ function checkMeasures(measures: unknown): void {
   }
   for (const name of names) {
     if (!MEASURE_NAME.test(name)) {
-      throw new FundaUsageError(`"${name}" cannot be a measure name: use letters, digits and _, not starting with a digit, at most 63.`);
+      throw new FundaUsageError(`"${clip(name)}" cannot be a measure name: use letters, digits and _, not starting with a digit, at most 63.`);
     }
     const value = (measures as Record<string, unknown>)[name];
     if (value !== 'count' && !(isObject(value) && Object.keys(value).length === 1)) {
-      throw new FundaUsageError(`The measure "${name}" must be 'count' or an object with one key, such as { sum: 'field' }.`);
+      throw new FundaUsageError(`The measure "${clip(name)}" must be 'count' or an object with one key, such as { sum: 'field' }.`);
     }
   }
 }
@@ -309,7 +309,7 @@ export class Query<T = Record<string, unknown>> {
     if (!isObject(plain)) throw new FundaUsageError('aggregate() takes { measures, group_by?, where?, mine? }.');
     for (const key of Object.keys(plain)) {
       // Refused rather than dropped: the server answers 400 for other keys, and dropping one silently is worse.
-      if (!AGGREGATE_KEYS.includes(key)) throw new FundaUsageError(`aggregate() does not take "${key}"; only ${AGGREGATE_KEYS.join(', ')}.`);
+      if (!AGGREGATE_KEYS.includes(key)) throw new FundaUsageError(`aggregate() does not take "${clip(key)}"; only ${AGGREGATE_KEYS.join(', ')}.`);
     }
     const { where, mine, group_by, measures } = plain as unknown as AggregateParams;
     if (mine !== undefined && mine !== false) throw new FundaUsageError(`mine ${MINE_NEEDS_MEMBER}`);

@@ -5,6 +5,15 @@ export interface FundaIssue {
   message: string;
 }
 
+/**
+ * For caller-supplied text that a local message echoes (an option name, a key, a path). Any run of 16 or
+ * more characters is cut to its first 12: enough to recognise a typo, and a secret that was pasted where
+ * a name belongs is never reproduced whole in an error.
+ */
+export function clip(text: string): string {
+  return text.replace(/[^\s"'.[\]]{16,}/g, (run) => run.slice(0, 12) + '…');
+}
+
 /** One entry of the server's `fields[]` on a 422. `index` only appears for multi-document adds and batches. */
 export interface FundaFieldError {
   index?: number;

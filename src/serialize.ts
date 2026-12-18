@@ -1,7 +1,7 @@
-import { FundaUsageError, refuseTooDeep } from './errors';
+import { clip, FundaUsageError, refuseTooDeep } from './errors';
 
 function at(path: string): string {
-  return path === '' ? 'the top level' : path;
+  return path === '' ? 'the top level' : clip(path);
 }
 
 function plain(value: unknown, path: string, ancestors: Set<object>, strict: boolean): unknown {

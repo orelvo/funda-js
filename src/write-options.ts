@@ -1,6 +1,6 @@
 import { assertFilter } from './check';
 import type { CallOptions, UpdateOps } from './collection';
-import { FundaUsageError } from './errors';
+import { clip, FundaUsageError } from './errors';
 import { toPlain } from './serialize';
 
 export type FundaDataType = 'string' | 'numeric' | 'date' | 'boolean' | 'object' | 'array';
@@ -74,7 +74,7 @@ export function plainDocument(doc: unknown, where: string): Record<string, unkno
 function checkPaths(kind: string, paths: string[]): void {
   for (const path of paths) {
     if (RESERVED.includes(path.split('.')[0]!)) {
-      throw new FundaUsageError(`${kind} cannot touch "${path}": the top-level names if and if_version are reserved.`);
+      throw new FundaUsageError(`${kind} cannot touch "${clip(path)}": the top-level names if and if_version are reserved.`);
     }
   }
 }
@@ -85,7 +85,7 @@ export function plainUpdateOps(ops: unknown): UpdateOps {
   if (!isPlainObject(plain)) throw new FundaUsageError('The update must be an object with set, unset or inc.');
   for (const key of Object.keys(plain)) {
     if (!(UPDATE_KEYS as readonly string[]).includes(key)) {
-      throw new FundaUsageError(`An update takes only set, unset and inc; "${key}" is not one of them.`);
+      throw new FundaUsageError(`An update takes only set, unset and inc; "${clip(key)}" is not one of them.`);
     }
   }
   // The shapes are checked first, so that every path in all three goes through the reserved-name check.
@@ -132,7 +132,7 @@ export function controlKeys(
   if (proto !== Object.prototype && proto !== null) throw new FundaUsageError('The options must be a plain object.');
   for (const key of Object.keys(options)) {
     // Refused rather than ignored: a misspelt ifVersion would otherwise become an unconditional write.
-    if (!OPTION_KEYS.includes(key)) throw new FundaUsageError(`"${key}" is not a write option.`);
+    if (!OPTION_KEYS.includes(key)) throw new FundaUsageError(`"${clip(key)}" is not a write option.`);
   }
 
   const condition = options.if;

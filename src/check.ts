@@ -6,7 +6,7 @@ import {
   JSONB_OPERATORS_BY_TYPE,
   validateJsonbFilter,
 } from '@orelvo/jsonb-query';
-import { FundaUsageError, refuseTooDeep, type FundaIssue } from './errors';
+import { clip, FundaUsageError, refuseTooDeep, type FundaIssue } from './errors';
 
 /** Every operator name that exists for some type. `elemmatch` is in none of the three exported tables. */
 const KNOWN_OPERATORS = new Set<string>([
@@ -58,7 +58,8 @@ function findIssues(group: unknown, prefix: string): FundaIssue[] {
       if (kind === 'unsupported' && path.endsWith('.operator')) continue;
       if (seen.has(kind + '\u0000' + path)) continue;
       seen.add(kind + '\u0000' + path);
-      issues.push({ kind, path, message });
+      // The validator quotes unknown keys in its message and its path; those are the caller's text.
+      issues.push({ kind, path: clip(path), message: clip(message) });
     }
   }
   for (const issue of issues) issue.path = issue.path === '' ? prefix : `${prefix}.${issue.path}`;

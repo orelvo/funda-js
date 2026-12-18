@@ -1,5 +1,5 @@
 import { toDateTimeText } from '@orelvo/data-transform';
-import { FundaUsageError } from './errors';
+import { clip, FundaUsageError } from './errors';
 import type { FundaCondition, FundaDataType, FundaFilterGroup } from './write-options';
 
 /** The signs and short names `where()` and `cond()` take; any other string is sent as the operator name. */
@@ -61,7 +61,7 @@ export function cond(field: string, comparison: Comparison, value?: unknown, opt
   if (givenElementType !== undefined) built.elementType = givenElementType;
   built.operator = operator;
   if (NO_VALUE.includes(operator)) return built;
-  if (value === undefined) throw new FundaUsageError(`The "${String(comparison)}" comparison needs a value.`);
+  if (value === undefined) throw new FundaUsageError(`The "${clip(String(comparison))}" comparison needs a value.`);
   built.value = Array.isArray(value) ? value.map(dateText) : dateText(value);
   return built;
 }
