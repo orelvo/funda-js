@@ -1,0 +1,6 @@
+{
+  "method": "PUT",
+  "path": "/docs/v1/tickets/t1",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "body": { "title": "x", "status": "doing" }
+}
