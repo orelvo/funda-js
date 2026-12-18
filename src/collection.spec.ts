@@ -265,6 +265,15 @@ describe('collection', () => {
       );
     });
 
+    it('update refuses wrongly shaped set, unset and inc', async () => {
+      await refusedLocally(
+        () => tickets.update('t1', { set: ['if'], unset: 'if', inc: 5 } as never),
+        () => tickets.update('t1', { set: ['if'] } as never),
+        () => tickets.update('t1', { unset: 'if' } as never),
+        () => tickets.update('t1', { inc: 5 } as never),
+      );
+    });
+
     it('update paths may contain the names deeper', async () => {
       server.reply({ status: 200, json: doc() });
       await tickets.update('t1', { set: { 'rule.if': 1 }, unset: ['a.if_version'] });

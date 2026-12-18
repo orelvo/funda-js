@@ -70,9 +70,9 @@ export function plainDocument(doc: unknown, where: string): Record<string, unkno
   return plain;
 }
 
-function checkPaths(kind: string, paths: unknown): void {
-  for (const path of Array.isArray(paths) ? paths : []) {
-    if (typeof path === 'string' && RESERVED.includes(path.split('.')[0]!)) {
+function checkPaths(kind: string, paths: string[]): void {
+  for (const path of paths) {
+    if (RESERVED.includes(path.split('.')[0]!)) {
       throw new FundaUsageError(`${kind} cannot touch "${path}": the top-level names if and if_version are reserved.`);
     }
   }
@@ -87,9 +87,20 @@ export function plainUpdateOps(ops: unknown): UpdateOps {
       throw new FundaUsageError(`An update takes only set, unset and inc; "${key}" is not one of them.`);
     }
   }
-  if (isPlainObject(plain.set)) checkPaths('set', Object.keys(plain.set));
-  if (isPlainObject(plain.inc)) checkPaths('inc', Object.keys(plain.inc));
-  checkPaths('unset', plain.unset);
+  // The shapes are checked first, so that every path in all three goes through the reserved-name check.
+  for (const key of ['set', 'inc'] as const) {
+    const paths = plain[key];
+    if (paths === undefined) continue;
+    if (!isPlainObject(paths)) throw new FundaUsageError(`${key} must be an object of path: value pairs.`);
+    checkPaths(key, Object.keys(paths));
+  }
+  const { unset } = plain;
+  if (unset !== undefined) {
+    if (!Array.isArray(unset) || !unset.every((path) => typeof path === 'string')) {
+      throw new FundaUsageError('unset must be an array of paths (strings).');
+    }
+    checkPaths('unset', unset);
+  }
 
   const body: Record<string, unknown> = {};
   for (const key of UPDATE_KEYS) if (plain[key] !== undefined) body[key] = plain[key];

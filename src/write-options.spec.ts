@@ -106,6 +106,26 @@ describe('plainUpdateOps', () => {
     expect(Object.keys(plainUpdateOps({ inc: { c: 1 }, set: { a: 1 } }))).toEqual(['set', 'inc']);
   });
 
+  it('checks the shape of set, unset and inc, so a reserved path cannot hide in a wrong shape', () => {
+    const wrong = [
+      { set: ['if'] },
+      { set: 'if' },
+      { set: null },
+      { unset: 'if' },
+      { unset: { 0: 'if' } },
+      { unset: ['a', 5] },
+      { unset: [['if']] },
+      { inc: 5 },
+      { inc: ['if_version'] },
+      { set: ['if'], unset: 'if', inc: 5 },
+      { set: { toJSON: () => ['if'] } },
+    ];
+    for (const ops of wrong) expect(() => plainUpdateOps(ops), JSON.stringify(ops)).toThrow(FundaUsageError);
+    expect(() => plainUpdateOps({ set: {}, unset: [], inc: {} })).not.toThrow();
+    expect(() => plainUpdateOps({ unset: ['a', 'if.b'] })).toThrow(/if\.b/);
+    expect(() => plainUpdateOps({ inc: { a: 1, 'if_version.x': 1 } })).toThrow(FundaUsageError);
+  });
+
   it('refuses any other key and reserved first path segments', () => {
     expect(() => plainUpdateOps({ set: { a: 1 }, if_version: 9 })).toThrow(/if_version/);
     expect(() => plainUpdateOps({ set: { 'if.x': 1 } })).toThrow(FundaUsageError);
