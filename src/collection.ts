@@ -1,6 +1,17 @@
+import { Query } from './query';
 import type { RequestFn } from './request';
+import type { Comparison, CondOptions } from './tree';
 import { collectionPath, docPath } from './url';
-import { controlKeys, plainDocument, plainUpdateOps, type PutOptions, type WriteOptions } from './write-options';
+import {
+  controlKeys,
+  plainDocument,
+  plainUpdateOps,
+  type FundaCondition,
+  type FundaDataType,
+  type FundaFilterGroup,
+  type PutOptions,
+  type WriteOptions,
+} from './write-options';
 
 /** A document as the server returns it: the caller's content is in `data`. Field names are the server's. */
 export interface FundaDoc<T> {
@@ -64,6 +75,34 @@ export class Collection<T = Record<string, unknown>> {
     if (control.if !== undefined) body.if = control.if;
     if (control.if_version !== undefined) body.if_version = control.if_version;
     return (await this.request({ method: 'PATCH', path, body, signal })) as FundaDoc<T>;
+  }
+
+  /** A query on this collection with nothing set; the chained methods below start from it. */
+  private query(): Query<T> {
+    return new Query<T>({ request: this.request, name: this.name });
+  }
+
+  /** Starts a query. See {@link Query.where}. */
+  where(field: string, comparison: Comparison, value?: unknown, options?: CondOptions): Query<T>;
+  where(tree: FundaCondition | FundaFilterGroup): Query<T>;
+  where(...args: unknown[]): Query<T> {
+    return (this.query().where as (...given: unknown[]) => Query<T>).apply(this.query(), args);
+  }
+
+  orderBy(
+    field: string,
+    direction?: 'asc' | 'desc',
+    options?: { type?: FundaDataType; nulls?: 'first' | 'last' },
+  ): Query<T> {
+    return this.query().orderBy(field, direction, options);
+  }
+
+  limit(n: number): Query<T> {
+    return this.query().limit(n);
+  }
+
+  mine(): Query<T> {
+    return this.query().mine();
   }
 
   /** Sends a body only when a condition was asked for. */
