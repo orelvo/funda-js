@@ -118,7 +118,9 @@ export interface Control {
 export function controlKeys(options: PutOptions | undefined, allowIfAbsent = false): Control {
   const control: Control = { body: {}, ifAbsent: false, signal: undefined };
   if (options === undefined) return control;
-  if (typeof options !== 'object' || options === null) throw new FundaUsageError('The options must be an object.');
+  // A plain object only: an array or a Map has no option keys, and would pass as "no condition".
+  const proto: unknown = typeof options === 'object' && options !== null ? Object.getPrototypeOf(options) : undefined;
+  if (proto !== Object.prototype && proto !== null) throw new FundaUsageError('The options must be a plain object.');
   for (const key of Object.keys(options)) {
     // Refused rather than ignored: a misspelt ifVersion would otherwise become an unconditional write.
     if (!OPTION_KEYS.includes(key)) throw new FundaUsageError(`"${key}" is not a write option.`);

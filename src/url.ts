@@ -21,6 +21,16 @@ export function baseUrl(url: string): string {
   return parsed.origin + parsed.pathname.replace(/\/+$/, '') + '/docs/v1';
 }
 
+/** Percent-encodes one path segment. The result is used, so a bundler cannot drop the check with the call. */
+function encode(kind: string, name: string): string {
+  try {
+    return encodeURIComponent(name);
+  } catch {
+    // A lone surrogate cannot be written into a URL. The name is not echoed: it is not printable.
+    throw new FundaUsageError(`The ${kind} is not well-formed text (it contains a lone surrogate).`);
+  }
+}
+
 function checkName(kind: string, name: unknown, reserved: string[]): asserts name is string {
   if (typeof name !== 'string' || name === '') {
     throw new FundaUsageError(`The ${kind} must be a non-empty string.`);
@@ -29,12 +39,7 @@ function checkName(kind: string, name: unknown, reserved: string[]): asserts nam
   if (name === '.' || name === '..') {
     throw new FundaUsageError(`The ${kind} cannot be "." or "..".`);
   }
-  try {
-    encodeURIComponent(name);
-  } catch {
-    // A lone surrogate cannot be written into a URL. The name is not echoed: it is not printable.
-    throw new FundaUsageError(`The ${kind} is not well-formed text (it contains a lone surrogate).`);
-  }
+  if (encode(kind, name) === '') throw new FundaUsageError(`The ${kind} must be a non-empty string.`);
   if (reserved.includes(name)) {
     throw new FundaUsageError(`"${name}" is reserved and cannot be used as the ${kind}.`);
   }
@@ -50,12 +55,12 @@ export function checkId(id: string): void {
 
 export function collectionPath(name: string): string {
   checkCollection(name);
-  return '/' + encodeURIComponent(name);
+  return '/' + encode('collection name', name);
 }
 
 export function docPath(name: string, id: string): string {
   checkId(id);
-  return collectionPath(name) + '/' + encodeURIComponent(id);
+  return collectionPath(name) + '/' + encode('document id', id);
 }
 
 /** Second guard: the URL parser must leave `base + path` exactly as written, or the request could land elsewhere. */

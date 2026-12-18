@@ -75,8 +75,21 @@ const loaders = {
 for (const [name, load] of Object.entries(loaders)) {
   if (missing.includes(name)) continue;
   try {
-    const names = Object.keys(await load()).sort();
+    const built = await load();
+    const names = Object.keys(built).sort();
     if (names.join() !== PUBLIC.join()) fail(6, `dist/${name} exports [${names}], expected [${PUBLIC}]`);
+    // A guard that only exists in src is no guard: the bundler once dropped this one as dead code.
+    const refused = (call) => {
+      try {
+        call();
+      } catch (error) {
+        return error instanceof built.FundaUsageError;
+      }
+      return false;
+    };
+    const client = built.createFunda({ url: 'https://funda.example', key: 'fk_anon_test_checkdist' });
+    if (!refused(() => client.collection('\ud800'))) fail(6, `dist/${name} accepts a lone surrogate as a collection name`);
+    if (!refused(() => client.collection('..'))) fail(6, `dist/${name} accepts ".." as a collection name`);
   } catch (error) {
     fail(6, `dist/${name} does not load: ${error}`);
   }

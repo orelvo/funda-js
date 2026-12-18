@@ -38,6 +38,13 @@ describe('controlKeys', () => {
     }
   });
 
+  it('refuses options that are not a plain object, so an array or a Map is not read as "no condition"', () => {
+    for (const options of [[], new Map([['ifVersion', 3]]), null, 'ifVersion', new (class {})()]) {
+      expect(() => controlKeys(options as never)).toThrow(/plain object/);
+    }
+    expect(() => controlKeys(Object.assign(Object.create(null), { ifVersion: 3 }))).not.toThrow();
+  });
+
   it('refuses an option it does not know, so a misspelt condition is not silently dropped', () => {
     expect(() => controlKeys({ ifVerson: 3 } as never)).toThrow(/ifVerson/);
     expect(() => controlKeys({ ifAbsent: true } as never)).toThrow(/only.*put/);
