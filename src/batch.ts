@@ -98,9 +98,10 @@ export class Batch {
   /** Sends the batch. Throws FundaError with the failed op's `code`, `status` and `failedIndex` when one fails. */
   async commit(options?: CallOptions): Promise<BatchResult> {
     if (this.used) throw new FundaUsageError('This batch was already committed; start a new one with batch().');
-    // Marked before anything can fail: a second commit could otherwise insert everything twice.
-    this.used = true;
+    // An empty batch is not used up: writes can still be added to it.
     if (this.ops.length === 0) throw new FundaUsageError('The batch is empty; add at least one write before commit().');
+    // Marked before anything else can fail: a second commit could otherwise insert everything twice.
+    this.used = true;
     this.ops.forEach((op, index) => {
       if (op.if !== undefined) assertFilter(op.if, `ops[${index}].if`);
     });
