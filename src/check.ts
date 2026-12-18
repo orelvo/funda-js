@@ -48,12 +48,17 @@ export function checkFilter(group: unknown, prefix: string): FundaIssue[] {
   // dropped: the type may come from a field declaration only the server knows.
   const result = validateJsonbFilter(group, { dataTypeOptional: true, rejectUnknownKeys: true });
   if (!result.ok) {
+    // A Set, not a search through the list: a filter can be wrong in a hundred thousand places.
+    const seen = new Set(issues.map((issue) => issue.kind + '\u0000' + issue.path));
     for (const { kind, path, message } of result.issues) {
       if (kind === 'unsupported' && path.endsWith('.operator')) continue;
-      if (!issues.some((issue) => issue.path === path && issue.kind === kind)) issues.push({ kind, path, message });
+      if (seen.has(kind + '\u0000' + path)) continue;
+      seen.add(kind + '\u0000' + path);
+      issues.push({ kind, path, message });
     }
   }
-  return issues.map((issue) => ({ ...issue, path: issue.path === '' ? prefix : `${prefix}.${issue.path}` }));
+  for (const issue of issues) issue.path = issue.path === '' ? prefix : `${prefix}.${issue.path}`;
+  return issues;
 }
 
 /** Checks the values of field, direction, dataType and nulls. Other keys and the count are left to the server. */
@@ -80,9 +85,17 @@ export function checkSort(sort: unknown): FundaIssue[] {
   return issues;
 }
 
+/** How many issues an error carries at most; the message says how many more there were. */
+export const ISSUE_CAP = 100;
+
 function assertNone(what: string, issues: FundaIssue[]): void {
   const first = issues[0];
-  if (first) throw new FundaUsageError(`The ${what} is not valid: ${first.path}: ${first.message}. Nothing was sent.`, issues);
+  if (!first) return;
+  const more = issues.length > ISSUE_CAP ? ` (${ISSUE_CAP} issues are listed; there are ${issues.length - ISSUE_CAP} more)` : '';
+  throw new FundaUsageError(
+    `The ${what} is not valid: ${first.path}: ${first.message}${more}. Nothing was sent.`,
+    issues.slice(0, ISSUE_CAP),
+  );
 }
 
 export function assertFilter(group: unknown, prefix: string): void {
