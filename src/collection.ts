@@ -1,4 +1,4 @@
-import { Query } from './query';
+import { Query, sendRawQuery, type FundaPage, type QueryBody } from './query';
 import type { RequestFn } from './request';
 import type { Comparison, CondOptions } from './tree';
 import { collectionPath, docPath } from './url';
@@ -78,7 +78,7 @@ export class Collection<T = Record<string, unknown>> {
   }
 
   /** A query on this collection with nothing set; the chained methods below start from it. */
-  private query(): Query<T> {
+  private start(): Query<T> {
     return new Query<T>({ request: this.request, name: this.name });
   }
 
@@ -86,7 +86,7 @@ export class Collection<T = Record<string, unknown>> {
   where(field: string, comparison: Comparison, value?: unknown, options?: CondOptions): Query<T>;
   where(tree: FundaCondition | FundaFilterGroup): Query<T>;
   where(...args: unknown[]): Query<T> {
-    return (this.query().where as (...given: unknown[]) => Query<T>).apply(this.query(), args);
+    return (this.start().where as (...given: unknown[]) => Query<T>).apply(this.start(), args);
   }
 
   orderBy(
@@ -94,15 +94,28 @@ export class Collection<T = Record<string, unknown>> {
     direction?: 'asc' | 'desc',
     options?: { type?: FundaDataType; nulls?: 'first' | 'last' },
   ): Query<T> {
-    return this.query().orderBy(field, direction, options);
+    return this.start().orderBy(field, direction, options);
   }
 
   limit(n: number): Query<T> {
-    return this.query().limit(n);
+    return this.start().limit(n);
   }
 
   mine(): Query<T> {
-    return this.query().mine();
+    return this.start().mine();
+  }
+
+  list(options?: CallOptions & { count?: boolean }): Promise<FundaPage<T>> {
+    return this.start().list(options);
+  }
+
+  count(options?: CallOptions): Promise<{ count: number; capped: boolean }> {
+    return this.start().count(options);
+  }
+
+  /** Sends a query body written by hand (`{ where, sort, limit, ... }`, the server's key names). */
+  query(body: QueryBody, options?: CallOptions): Promise<FundaPage<T>> {
+    return sendRawQuery<T>({ request: this.request, name: this.name }, body, options);
   }
 
   /** Sends a body only when a condition was asked for. */

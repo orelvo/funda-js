@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFunda } from './client';
 import type { Collection } from './collection';
 import { FundaError, FundaUsageError } from './errors';
-import { type FakeServer, startFakeServer } from './testing/fake-server';
+import { type FakeReply, type FakeServer, startFakeServer } from './testing/fake-server';
 import { TEST_SVC_KEY } from './testing/keys';
 import { leaks } from './testing/leaks';
 
@@ -60,7 +60,7 @@ describe('the key never leaks', () => {
     vi.restoreAllMocks();
   });
 
-  const everyWrite = (): Array<() => Promise<unknown>> => [
+  const everyCall = (): Array<() => Promise<unknown>> => [
     () => tickets.get('t1'),
     () => tickets.add({ title: 'x' }),
     () => tickets.put('t1', { title: 'x' }),
@@ -69,7 +69,13 @@ describe('the key never leaks', () => {
     () => tickets.put('t1', { title: 'x' }, { ifAbsent: true }),
     () => tickets.update('t1', { set: { a: 1 } }, { ifVersion: 3 }),
     () => tickets.remove('t1', { ifVersion: 3 }),
+    () => tickets.where('status', '=', 'open').orderBy('due').limit(5).list(),
+    () => tickets.where('status', '=', 'open').list({ count: true }),
+    () => tickets.where('status', '=', 'open').count(),
+    () => tickets.query({ where: { logic: 'and', filters: [{ field: 'a', operator: 'eq', value: 1 }] }, limit: 1 }),
   ];
+  /** A reply every call above accepts as a success. */
+  const OK = { status: 200, json: { items: [], next: null, count: 0, groups: [], ok: true, results: [] } };
 
   it('the scanner finds a 16-character window', () => {
     expect(leaks('prefix ' + TEST_SVC_KEY.slice(20, 36) + ' suffix', TEST_SVC_KEY)).toBe(true);
@@ -127,7 +133,7 @@ describe('the key never leaks', () => {
         Object.assign(new TypeError('bad header value "' + TEST_SVC_KEY + '"'), { cause: new Error(TEST_SVC_KEY) }),
       ),
     );
-    for (const call of everyWrite()) {
+    for (const call of everyCall()) {
       const error = await thrownBy(call);
       expect(error).toBeInstanceOf(FundaError);
       expect((error as FundaError).code).toBe('network');
@@ -171,9 +177,9 @@ describe('the key never leaks', () => {
   });
 
   it('the key is only ever in the apikey header', async () => {
-    const calls = everyWrite();
+    const calls = everyCall();
     for (const call of calls) {
-      server.reply({ status: 200, json: {} });
+      server.reply(OK);
       await call();
     }
     expect(server.requests).toHaveLength(calls.length);
@@ -191,7 +197,7 @@ describe('the key never leaks', () => {
     const other = await startFakeServer();
     try {
       for (const status of [301, 302, 303, 307, 308]) {
-        for (const call of everyWrite()) {
+        for (const call of everyCall()) {
           server.reply({ status, headers: { location: other.url + '/docs/v1/tickets/t1' } });
           other.reply({ status: 200, json: {} });
           const error = await thrownBy(call);
@@ -205,12 +211,53 @@ describe('the key never leaks', () => {
     }
   });
 
+  it('nextPage keeps the key to the apikey header, also when it fails or is redirected', async () => {
+    const firstPage = async () => {
+      server.reply({ status: 200, json: { items: [], next: 'CUR1' } });
+      return tickets.where('status', '=', 'open').list();
+    };
+    const first = await firstPage();
+    server.reply({ status: 200, json: { items: [], next: null } });
+    await first.nextPage();
+    expect(server.requests).toHaveLength(2);
+    for (const request of server.requests) {
+      expect(request.headers.apikey).toBe(TEST_SVC_KEY);
+      expect(leaks(request.path + request.bodyText, TEST_SVC_KEY)).toBe(false);
+    }
+
+    const other = await startFakeServer();
+    try {
+      const failures: FakeReply[] = [
+        { status: 400, json: { code: 'invalid_request', message: 'm', path: 'where.filters[0]', reason: 'invalid' } },
+        { status: 200, headers: { 'content-type': 'text/html' }, text: '<html>login</html>' },
+        { status: 307, headers: { location: other.url + '/docs/v1/tickets/query' } },
+      ];
+      for (const failure of failures) {
+        const page = await firstPage();
+        server.reply(failure);
+        other.reply(OK);
+        const error = await thrownBy(() => page.nextPage());
+        expect(error).toBeInstanceOf(FundaError);
+        scanError(error, TEST_SVC_KEY);
+      }
+      expect(other.requests).toHaveLength(0);
+    } finally {
+      await other.close();
+    }
+
+    const page = await firstPage();
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('bad header value "' + TEST_SVC_KEY + '"')));
+    const error = await thrownBy(() => page.nextPage());
+    expect((error as FundaError).code).toBe('network');
+    scanError(error, TEST_SVC_KEY);
+  });
+
   it('nothing is written to the console', async () => {
-    for (const call of everyWrite()) {
-      server.reply({ status: 200, json: {} });
+    for (const call of everyCall()) {
+      server.reply(OK);
       await call();
     }
-    for (const call of everyWrite()) {
+    for (const call of everyCall()) {
       server.reply({ status: 409, json: { code: 'version_conflict', message: 'version is 5' } });
       await thrownBy(call);
     }

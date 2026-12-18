@@ -1,7 +1,9 @@
 import { assertFilter, assertSort } from './check';
-import { FundaUsageError } from './errors';
+import type { CallOptions, FundaDoc } from './collection';
+import { badResponse, FundaUsageError } from './errors';
 import type { RequestFn } from './request';
 import { checkTypeName, cond, type Comparison, type CondOptions } from './tree';
+import { collectionPath } from './url';
 import type { FundaCondition, FundaDataType, FundaFilterGroup } from './write-options';
 
 export interface FundaSort {
@@ -35,6 +37,71 @@ export interface QueryContext {
   readonly request: RequestFn;
   /** The collection name, already checked. */
   readonly name: string;
+}
+
+/** One entry of the server's `type_mismatch`; the keys are the server's and are returned as sent. */
+export interface FundaTypeMismatch {
+  field: string;
+  expected: string;
+  count?: number | null;
+  some?: true;
+  capped?: true;
+  checked?: false;
+  as_of?: string;
+  sample_ids?: string[];
+  [key: string]: unknown;
+}
+
+/** A page of a query: the server's reply as sent, plus `nextPage()`, which is not enumerable. */
+export interface FundaPage<T> {
+  items: FundaDoc<T>[];
+  next: string | null;
+  count?: number;
+  /** Only present, and `true`, when the count stopped at 10,000. */
+  count_capped?: true;
+  array_limit?: true;
+  type_mismatch?: FundaTypeMismatch[];
+  needs_index_when_large?: boolean;
+  [key: string]: unknown;
+  /** The next page, or `null` after the last one. Sends the same query without `count` and `check_types`. */
+  nextPage(options?: CallOptions): Promise<FundaPage<T> | null>;
+}
+
+const MINE_NEEDS_MEMBER = 'needs a signed-in member, and a direct connection (url and key) has none.';
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Sends one query body (already checked) and hangs `nextPage` on the reply. */
+async function send<T>(context: QueryContext, body: QueryBody, signal: AbortSignal | undefined): Promise<FundaPage<T>> {
+  const path = collectionPath(context.name) + '/query';
+  const reply = await context.request({ method: 'POST', path, body, signal });
+  if (!isObject(reply) || !Array.isArray(reply.items)) throw badResponse(200);
+
+  const next = reply.next;
+  const nextPage = async (options?: CallOptions): Promise<FundaPage<T> | null> => {
+    if (typeof next !== 'string') return null;
+    // The same query, minus what the server only does for a first page, plus the cursor.
+    const following: Record<string, unknown> = {};
+    for (const key of Object.keys(body)) {
+      if (key !== 'count' && key !== 'check_types' && key !== 'after') following[key] = (body as Record<string, unknown>)[key];
+    }
+    following.after = next;
+    return send<T>(context, following as QueryBody, options?.signal);
+  };
+  // Not enumerable: JSON.stringify(page) and Object.keys(page) still show the server's reply only.
+  Object.defineProperty(reply, 'nextPage', { value: nextPage, enumerable: false });
+  return reply as unknown as FundaPage<T>;
+}
+
+/** `collection.query(body)`: a body written by hand. Checked like a chained query, then sent as given. */
+export async function sendRawQuery<T>(context: QueryContext, raw: QueryBody, options?: CallOptions): Promise<FundaPage<T>> {
+  if (!isObject(raw)) throw new FundaUsageError('query() takes the query body as an object.');
+  const body: Record<string, unknown> = {};
+  for (const key of Object.keys(raw)) body[key] = raw[key];
+  if (body.mine !== undefined && body.mine !== false) throw new FundaUsageError(`mine ${MINE_NEEDS_MEMBER}`);
+  return send<T>(context, checked(body as QueryBody), options?.signal);
 }
 
 export const EMPTY_STATE: QueryState = { nodes: [], sort: [], mine: false, checkTypes: false };
@@ -117,7 +184,32 @@ export class Query<T = Record<string, unknown>> {
   mine(): Query<T> {
     // shortcut: this version only has direct connections, which have no member; the same-site
     // connection only has to change this check (state.mine and buildBody are already in place).
-    throw new FundaUsageError('mine() needs a signed-in member, and a direct connection (url and key) has none.');
+    throw new FundaUsageError(`mine() ${MINE_NEEDS_MEMBER}`);
+  }
+
+  /** Runs the query. With `{ count: true }` the page also has `count` (and `count_capped` at 10,000). */
+  async list(options?: CallOptions & { count?: boolean }): Promise<FundaPage<T>> {
+    const body = this.toCheckedBody();
+    const signal = options?.signal;
+    if (options?.count) body.count = true;
+    return send<T>(this.context, body, signal);
+  }
+
+  /**
+   * How many documents match, up to 10,000 (`capped` is true from there on).
+   * The server has no count-only request, so this fetches one document and drops it.
+   */
+  async count(options?: CallOptions): Promise<{ count: number; capped: boolean }> {
+    // Only the filter matters for a count; a sort could even be refused for a field without a declared type.
+    const { where, mine } = this.toCheckedBody();
+    const body: QueryBody = {};
+    if (where !== undefined) body.where = where;
+    if (mine) body.mine = true;
+    body.count = true;
+    body.limit = 1;
+    const page = await send<T>(this.context, body, options?.signal);
+    if (typeof page.count !== 'number') throw badResponse(200);
+    return { count: page.count, capped: page.count_capped === true };
   }
 
   /** @internal */

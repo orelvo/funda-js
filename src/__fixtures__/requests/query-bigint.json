@@ -1,0 +1,6 @@
+{
+  "method": "POST",
+  "path": "/docs/v1/tickets/query",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "bodyText": "{\"where\":{\"logic\":\"and\",\"filters\":[{\"field\":\"n\",\"operator\":\"eq\",\"value\":9007199254740993}]}}"
+}
