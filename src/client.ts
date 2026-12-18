@@ -1,0 +1,54 @@
+import { Collection } from './collection';
+import { FundaUsageError } from './errors';
+import { createRequest } from './request';
+import { baseUrl, checkCollection } from './url';
+
+export interface FundaOptions {
+  /** The data host, for example `https://funda.example`. */
+  url: string;
+  /** Sent in the `apikey` header and nowhere else. A browser only takes an anon key. */
+  key: string;
+}
+
+export interface Funda {
+  collection<T = Record<string, unknown>>(name: string): Collection<T>;
+}
+
+/** Conservative on purpose: anything with a `document` or a worker scope counts as a browser. */
+export function isBrowser(): boolean {
+  return typeof document !== 'undefined' || typeof WorkerGlobalScope !== 'undefined';
+}
+
+const NOT_YET = 'is not available in this version';
+
+export function createFunda(options: FundaOptions): Funda {
+  const given = (typeof options === 'object' && options !== null ? options : {}) as Record<string, unknown>;
+  if (given.url === undefined && given.key === undefined) {
+    throw new FundaUsageError(`createFunda() without url and key (the same-site connection) ${NOT_YET}; pass { url, key }.`);
+  }
+  for (const option of ['root', 'preferMember']) {
+    if (option in given) throw new FundaUsageError(`The ${option} option ${NOT_YET}.`);
+  }
+  if (given.key === undefined) throw new FundaUsageError('createFunda() needs a key next to the url.');
+  if (given.url === undefined) throw new FundaUsageError('createFunda() needs a url next to the key.');
+
+  const { url, key } = given;
+  if (typeof url !== 'string') throw new FundaUsageError('url must be a string.');
+  const base = baseUrl(url);
+  // None of the messages below may contain any part of the key.
+  if (typeof key !== 'string' || key === '') throw new FundaUsageError('key must be a non-empty string.');
+  if (!/^[\x21-\x7e]+$/.test(key)) {
+    throw new FundaUsageError('key contains characters that cannot go in a header (only visible ASCII is allowed).');
+  }
+  if (isBrowser() && !key.startsWith('fk_anon_')) {
+    throw new FundaUsageError('In a browser only an anon key (one that starts with fk_anon_) can be used.');
+  }
+
+  const request = createRequest({ baseUrl: base, key });
+  return {
+    collection<T = Record<string, unknown>>(name: string) {
+      checkCollection(name);
+      return new Collection<T>(request, name);
+    },
+  };
+}
