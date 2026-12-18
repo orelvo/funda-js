@@ -19,7 +19,7 @@
   "files": ["dist", "README.md"],
   "publishConfig": { "access": "public" },
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node scripts/integrity.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest --run",
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm check:dist",

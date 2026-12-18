@@ -1,4 +1,5 @@
 // Checks the build output. Plain Node, no packages. Prints every failed rule and exits non-zero.
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createContext, runInContext, runInNewContext } from 'node:vm';
@@ -163,6 +164,22 @@ for (const name of scripts) {
   if (/["'`]node:/.test(code)) fail(7, `dist/${name} refers to a node: module`);
   for (const helper of ['fake-server', '__fixtures__']) {
     if (code.includes(helper)) fail(7, `dist/${name} contains "${helper}"`);
+  }
+}
+
+// 8. dist/integrity.json holds the sha384 of exactly the two bundles, as they are on disk now.
+if (missing.length === 0) {
+  try {
+    const integrity = JSON.parse(read('integrity.json'));
+    if (Object.keys(integrity).sort().join() !== [...bundles].sort().join()) {
+      fail(8, `dist/integrity.json has the keys [${Object.keys(integrity)}], expected [${bundles}]`);
+    }
+    for (const name of bundles) {
+      const actual = 'sha384-' + createHash('sha384').update(readFileSync(new URL(name, dist))).digest('base64');
+      if (integrity[name] !== actual) fail(8, `dist/integrity.json has a stale or missing hash for ${name}`);
+    }
+  } catch (error) {
+    fail(8, `dist/integrity.json cannot be read: ${error.message}`);
   }
 }
 
