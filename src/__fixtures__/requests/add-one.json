@@ -1,0 +1,6 @@
+{
+  "method": "POST",
+  "path": "/docs/v1/tickets",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "body": { "title": "printer jam", "status": "open" }
+}
