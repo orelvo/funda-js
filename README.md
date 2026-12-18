@@ -153,7 +153,7 @@ Errors from the server throw `FundaError`:
 | `body` | the server's error body, as sent |
 
 - Two codes are made locally. `network`: the request got no reply. `bad_response`: there was a reply, but not the JSON this API sends. For both, on a direct connection, first check that the data host is reachable from outside: a host that is not open answers with a redirect to a sign-in page, which in a browser looks like a CORS failure. A redirect is never followed.
-- Calls refused locally throw `FundaUsageError`, and nothing is sent. `createFunda()`, `funda.collection()`, the chained query methods (`where`, `orderBy`, `limit`, ...) and the batch methods throw it synchronously; everything that returns a promise rejects with it. For a refused filter it carries `issues`, with paths written the way the server writes `path`.
+- Calls refused locally throw `FundaUsageError`, and nothing is sent. Where a message or an `issues[].path` repeats text you passed (an unknown key, an option name), a run of 16 or more characters is cut to its first 12 and `…`, so a key pasted in the wrong place is not printed back whole. `createFunda()`, `funda.collection()`, the chained query methods (`where`, `orderBy`, `limit`, ...) and the batch methods throw it synchronously; everything that returns a promise rejects with it. For a refused filter it carries `issues`, with paths written the way the server writes `path`.
 - Requests are never retried.
 - There is no built-in timeout. Every method that sends a request takes `{ signal }` as its last argument: pass `AbortSignal.timeout(5000)` for a timeout (it rejects with a `TimeoutError`) or your own `AbortController` (an `AbortError`). Those two are thrown as they are, not wrapped in `FundaError`.
 

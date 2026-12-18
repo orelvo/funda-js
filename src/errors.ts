@@ -11,7 +11,8 @@ export interface FundaIssue {
  * a name belongs is never reproduced whole in an error.
  */
 export function clip(text: string): string {
-  return text.replace(/[^\s"'.[\]]{16,}/g, (run) => run.slice(0, 12) + '…');
+  // Cut by code point: slicing UTF-16 units could leave half of a surrogate pair.
+  return text.replace(/[^\s"'.[\]]{16,}/gu, (run) => Array.from(run).slice(0, 12).join('') + '…');
 }
 
 /** One entry of the server's `fields[]` on a 422. `index` only appears for multi-document adds and batches. */

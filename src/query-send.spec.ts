@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFunda } from './client';
 import type { Collection } from './collection';
 import { FundaError, FundaUsageError } from './errors';
@@ -409,5 +409,52 @@ describe('sending queries', () => {
     ];
     for (const call of calls) expect(await rejection(call)).toMatchObject({ name: 'AbortError' });
     expect(server.requests).toHaveLength(1);
+  });
+});
+
+describe('a where given to query() or aggregate() cannot vanish', () => {
+  const vanishing = () => [
+    { logic: 'and', filters: [{ field: 'a', operator: 'eq', value: 1 }], toJSON: () => undefined },
+    new (class {
+      logic = 'and';
+      filters = [{ field: 'a', operator: 'eq', value: 1 }];
+      toJSON(): undefined {
+        return undefined;
+      }
+    })(),
+    () => 1,
+    Symbol('where'),
+  ];
+
+  it('query({ where }) refuses a where that is dropped by the plain copy, instead of sending the rest', async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal('fetch', fetched);
+    try {
+      const tickets = createFunda({ url: 'https://funda.example', key: TEST_ANON_KEY }).collection('tickets');
+      for (const where of vanishing()) {
+        await expect(tickets.query({ where, limit: 3 } as never)).rejects.toThrow(FundaUsageError);
+        await expect(tickets.aggregate({ where, measures: { n: 'count' } } as never)).rejects.toThrow(FundaUsageError);
+      }
+      await expect(tickets.query({ sort: () => 1 } as never)).rejects.toThrow(/"sort"/);
+      await expect(tickets.aggregate({ measures: { n: 'count' }, group_by: Symbol('g') } as never)).rejects.toThrow(/"group_by"/);
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('an explicit undefined is still "not given"', async () => {
+    const fetched = vi.fn(async () => {
+      throw new TypeError('no network in this test');
+    });
+    vi.stubGlobal('fetch', fetched);
+    try {
+      const tickets = createFunda({ url: 'https://funda.example', key: TEST_ANON_KEY }).collection('tickets');
+      const error: unknown = await tickets.query({ where: undefined, limit: 3 } as never).catch((thrown: unknown) => thrown);
+      expect(error).not.toBeInstanceOf(FundaUsageError);
+      expect(fetched).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

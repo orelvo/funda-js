@@ -150,10 +150,35 @@ async function send<T>(context: QueryContext, body: QueryBody, signal: AbortSign
 }
 
 /** `collection.query(body)`: a body written by hand. Made plain, checked like a chained query, then sent. */
+/**
+ * Makes the caller's object plain, and refuses when a key it gave does not survive: a value that is a
+ * function, a symbol, or an object whose toJSON returns undefined is dropped by the conversion, and a
+ * dropped `where` would quietly turn a filtered request into an unfiltered one.
+ */
+function plainKeepingKeys(raw: unknown, what: string): unknown {
+  // With a toJSON of its own the object is replaced as a whole; its keys are then those of the plain copy.
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || typeof (raw as { toJSON?: unknown }).toJSON === 'function') {
+    return toPlainForCheck(raw);
+  }
+  // Each key is read once, here; the copy is what gets converted, checked and sent.
+  const given: Record<string, unknown> = {};
+  for (const key of Object.keys(raw)) {
+    Object.defineProperty(given, key, { value: (raw as Record<string, unknown>)[key], enumerable: true, writable: true, configurable: true });
+  }
+  const plain = toPlainForCheck(given);
+  if (!isObject(plain)) return plain;
+  for (const key of Object.keys(given)) {
+    if (given[key] !== undefined && !Object.hasOwn(plain, key)) {
+      throw new FundaUsageError(`${what}: "${clip(key)}" is not plain data once its toJSON is applied, so it cannot be sent.`);
+    }
+  }
+  return plain;
+}
+
 export async function sendRawQuery<T>(context: QueryContext, raw: QueryBody, options?: CallOptions): Promise<FundaPage<T>> {
   const signal = options?.signal;
   // Plain first: every check below, and the request, see this one copy (a toJSON cannot swap the body afterwards).
-  const body = toPlainForCheck(raw);
+  const body = plainKeepingKeys(raw, 'query()');
   if (!isObject(body)) throw new FundaUsageError('query() takes the query body as an object.');
   if (body.mine !== undefined && body.mine !== false) throw new FundaUsageError(`mine ${MINE_NEEDS_MEMBER}`);
   return send<T>(context, checked(body as QueryBody), signal);
@@ -305,7 +330,7 @@ export class Query<T = Record<string, unknown>> {
     if (unusable !== '') throw new FundaUsageError(`aggregate() cannot be used on a query with ${unusable}.`);
     const signal = options?.signal;
     // Plain first: the checks below, and the request, all see this one copy of the parameters.
-    const plain = toPlainForCheck(params);
+    const plain = plainKeepingKeys(params, 'aggregate()');
     if (!isObject(plain)) throw new FundaUsageError('aggregate() takes { measures, group_by?, where?, mine? }.');
     for (const key of Object.keys(plain)) {
       // Refused rather than dropped: the server answers 400 for other keys, and dropping one silently is worse.
