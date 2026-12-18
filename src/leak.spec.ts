@@ -187,6 +187,24 @@ describe('the key never leaks', () => {
     }
   });
 
+  it('a redirect does not carry the key to a second host', async () => {
+    const other = await startFakeServer();
+    try {
+      for (const status of [301, 302, 303, 307, 308]) {
+        for (const call of everyWrite()) {
+          server.reply({ status, headers: { location: other.url + '/docs/v1/tickets/t1' } });
+          other.reply({ status: 200, json: {} });
+          const error = await thrownBy(call);
+          expect((error as FundaError).code).toBe('network');
+          scanError(error, TEST_SVC_KEY);
+        }
+      }
+      expect(other.requests).toHaveLength(0);
+    } finally {
+      await other.close();
+    }
+  });
+
   it('nothing is written to the console', async () => {
     for (const call of everyWrite()) {
       server.reply({ status: 200, json: {} });

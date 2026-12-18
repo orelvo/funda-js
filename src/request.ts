@@ -31,7 +31,15 @@ export function createRequest(config: { baseUrl: string; key: string }): Request
     let res: Response;
     let replyText: string;
     try {
-      res = await fetch(config.baseUrl + path, { method, headers, body: bodyText, signal, credentials: 'omit' });
+      res = await fetch(config.baseUrl + path, {
+        method,
+        headers,
+        body: bodyText,
+        signal,
+        credentials: 'omit',
+        // A redirect would hand the apikey header (and on 307/308 the body) to another origin.
+        redirect: 'error',
+      });
       replyText = res.status === 204 ? '' : await res.text();
     } catch (error) {
       // The caller cancelled or timed out: hand back exactly what fetch threw (AbortError, TimeoutError).

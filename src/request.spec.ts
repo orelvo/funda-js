@@ -164,6 +164,25 @@ describe('request', () => {
     expect(server.requests).toHaveLength(0);
   });
 
+  it('a redirect is never followed: the key and the body reach no second host', async () => {
+    const other = await startFakeServer();
+    try {
+      const location = other.url + '/docs/v1/tickets/t1';
+      server.reply({ status: 302, headers: { location } }, { status: 307, headers: { location } });
+      other.reply({ status: 200, json: { stolen: true } }, { status: 200, json: { stolen: true } });
+
+      const get = await failure(request({ method: 'GET', path: '/tickets/t1' }));
+      expect(get.code).toBe('network');
+      const put = await failure(request({ method: 'PUT', path: '/tickets/t1', body: { title: 'x' } }));
+      expect(put.code).toBe('network');
+
+      expect(server.requests).toHaveLength(2);
+      expect(other.requests).toHaveLength(0);
+    } finally {
+      await other.close();
+    }
+  });
+
   it('never sends cookies', async () => {
     const spy = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', spy);
