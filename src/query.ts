@@ -37,6 +37,8 @@ export interface QueryContext {
   readonly request: RequestFn;
   /** The collection name, already checked. */
   readonly name: string;
+  /** Called with every page that comes back (the opt-in type mismatch warning). */
+  readonly onPage?: (collection: string, page: Record<string, unknown>) => void;
 }
 
 /** One entry of the server's `type_mismatch`; the keys are the server's and are returned as sent. */
@@ -78,6 +80,8 @@ async function send<T>(context: QueryContext, body: QueryBody, signal: AbortSign
   const path = collectionPath(context.name) + '/query';
   const reply = await context.request({ method: 'POST', path, body, signal });
   if (!isObject(reply) || !Array.isArray(reply.items)) throw badResponse(200);
+
+  context.onPage?.(context.name, reply);
 
   const next = reply.next;
   const nextPage = async (options?: CallOptions): Promise<FundaPage<T> | null> => {
@@ -180,6 +184,14 @@ export class Query<T = Record<string, unknown>> {
     return this.with({ limit: n });
   }
 
+  /**
+   * Asks the server to count, right now, the stored values whose type does not fit this query's
+   * conditions; the reply's `type_mismatch` then has current numbers. First page only.
+   */
+  checkTypes(): Query<T> {
+    return this.with({ checkTypes: true });
+  }
+
   /** Only documents the signed-in member created. Not available on a direct connection. */
   mine(): Query<T> {
     // shortcut: this version only has direct connections, which have no member; the same-site
@@ -207,7 +219,9 @@ export class Query<T = Record<string, unknown>> {
     if (mine) body.mine = true;
     body.count = true;
     body.limit = 1;
-    const page = await send<T>(this.context, body, options?.signal);
+    // A count is not a page of results: no type mismatch warning for it.
+    const quiet = { request: this.context.request, name: this.context.name };
+    const page = await send<T>(quiet, body, options?.signal);
     if (typeof page.count !== 'number') throw badResponse(200);
     return { count: page.count, capped: page.count_capped === true };
   }

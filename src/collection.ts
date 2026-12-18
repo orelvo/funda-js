@@ -1,4 +1,4 @@
-import { Query, sendRawQuery, type FundaPage, type QueryBody } from './query';
+import { Query, sendRawQuery, type FundaPage, type QueryBody, type QueryContext } from './query';
 import type { RequestFn } from './request';
 import type { Comparison, CondOptions } from './tree';
 import { collectionPath, docPath } from './url';
@@ -38,7 +38,12 @@ export class Collection<T = Record<string, unknown>> {
   constructor(
     private readonly request: RequestFn,
     readonly name: string,
+    private readonly onPage?: QueryContext['onPage'],
   ) {}
+
+  private get context(): QueryContext {
+    return { request: this.request, name: this.name, onPage: this.onPage };
+  }
 
   /** Throws FundaError `not_found` when there is no such document. */
   async get(id: string, options?: CallOptions): Promise<FundaDoc<T>> {
@@ -79,7 +84,7 @@ export class Collection<T = Record<string, unknown>> {
 
   /** A query on this collection with nothing set; the chained methods below start from it. */
   private start(): Query<T> {
-    return new Query<T>({ request: this.request, name: this.name });
+    return new Query<T>(this.context);
   }
 
   /** Starts a query. See {@link Query.where}. */
@@ -105,6 +110,10 @@ export class Collection<T = Record<string, unknown>> {
     return this.start().mine();
   }
 
+  checkTypes(): Query<T> {
+    return this.start().checkTypes();
+  }
+
   list(options?: CallOptions & { count?: boolean }): Promise<FundaPage<T>> {
     return this.start().list(options);
   }
@@ -115,7 +124,7 @@ export class Collection<T = Record<string, unknown>> {
 
   /** Sends a query body written by hand (`{ where, sort, limit, ... }`, the server's key names). */
   query(body: QueryBody, options?: CallOptions): Promise<FundaPage<T>> {
-    return sendRawQuery<T>({ request: this.request, name: this.name }, body, options);
+    return sendRawQuery<T>(this.context, body, options);
   }
 
   /** Sends a body only when a condition was asked for. */

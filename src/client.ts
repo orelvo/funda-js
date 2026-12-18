@@ -8,6 +8,8 @@ export interface FundaOptions {
   url: string;
   /** Sent in the `apikey` header and nowhere else. A browser only takes an anon key. */
   key: string;
+  /** Print one console warning per collection and field when a reply reports a type mismatch. Off by default. */
+  warnTypeMismatch?: boolean;
 }
 
 export interface Funda {
@@ -44,12 +46,29 @@ export function createFunda(options: FundaOptions): Funda {
     throw new FundaUsageError('In a browser only an anon key (one that starts with fk_anon_) can be used.');
   }
 
+  const { warnTypeMismatch } = given;
+  if (warnTypeMismatch !== undefined && typeof warnTypeMismatch !== 'boolean') {
+    throw new FundaUsageError('warnTypeMismatch must be true or false.');
+  }
+  // Per client, not per module: two clients each warn once. The only place the package writes to the console.
+  const warned = new Set<string>();
+  const onPage = (collection: string, page: Record<string, unknown>): void => {
+    for (const entry of Array.isArray(page.type_mismatch) ? (page.type_mismatch as unknown[]) : []) {
+      const field = typeof entry === 'object' && entry !== null ? (entry as { field?: unknown }).field : undefined;
+      if (typeof field !== 'string' || warned.has(collection + '\u0000' + field)) continue;
+      warned.add(collection + '\u0000' + field);
+      console.warn(
+        `funda-js: collection "${collection}", field "${field}": some stored values do not have the type this query compares with, so they are never matched (see type_mismatch in the reply).`,
+      );
+    }
+  };
+
   assertFetch();
   const request = createRequest({ baseUrl: base, key });
   return {
     collection<T = Record<string, unknown>>(name: string) {
       checkCollection(name);
-      return new Collection<T>(request, name);
+      return new Collection<T>(request, name, warnTypeMismatch ? onPage : undefined);
     },
   };
 }

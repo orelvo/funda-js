@@ -117,6 +117,12 @@ describe('createFunda', () => {
     }
   });
 
+  it('warnTypeMismatch must be a boolean', () => {
+    usageError(() => createFunda({ url, key: TEST_ANON_KEY, warnTypeMismatch: 'yes' as never }));
+    expect(() => createFunda({ url, key: TEST_ANON_KEY, warnTypeMismatch: false })).not.toThrow();
+    expect(() => createFunda({ url, key: TEST_ANON_KEY, warnTypeMismatch: true })).not.toThrow();
+  });
+
   it('createFunda sends nothing', () => {
     const spy = vi.fn();
     vi.stubGlobal('fetch', spy);

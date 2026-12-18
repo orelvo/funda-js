@@ -52,7 +52,7 @@ describe('the key never leaks', () => {
   afterEach(async () => {
     vi.unstubAllGlobals();
     await server.close();
-    // Holds for every test in this file: the client writes nothing to the console.
+    // Holds for every test in this file: without warnTypeMismatch the client writes nothing to the console.
     for (const spy of consoleSpies) {
       for (const args of spy.mock.calls) for (const arg of args) expect(leaks(String(arg), TEST_SVC_KEY)).toBe(false);
       expect(spy).not.toHaveBeenCalled();
