@@ -11,7 +11,9 @@
     ".": {
       "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
       "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
-    }
+    },
+    "./dist/funda.global.js": "./dist/funda.global.js",
+    "./dist/funda.mjs": "./dist/funda.mjs"
   },
   "sideEffects": false,
   "files": ["dist", "README.md"],
@@ -20,7 +22,8 @@
     "build": "tsdown",
     "typecheck": "tsc --noEmit",
     "test": "vitest --run",
-    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm check:dist",
+    "check:dist": "node scripts/check-dist.mjs",
     "changeset:add": "changeset"
   },
   "keywords": ["funda", "orelvo", "client", "sdk"],
@@ -29,10 +32,11 @@
   "repository": { "type": "git", "url": "git+https://github.com/orelvo/funda-js.git" },
   "bugs": "https://github.com/orelvo/funda-js/issues",
   "homepage": "https://github.com/orelvo/funda-js#readme",
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=22.12" },
   "packageManager": "pnpm@10.24.0",
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
+    "@types/node": "22.20.8",
     "tsdown": "0.17.0-beta.6",
     "typescript": "^5.7.3",
     "vitest": "^3.2.3"
