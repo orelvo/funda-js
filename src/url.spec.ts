@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FundaUsageError } from './errors';
-import { assertSamePath, baseUrl, collectionPath, docPath } from './url';
+import { assertSamePath, baseUrl, checkCollection, checkId, collectionPath, docPath } from './url';
 
 const BASE = 'https://funda.example/docs/v1';
 
@@ -63,6 +63,16 @@ describe('paths', () => {
     expect(() => docPath('tickets', 'aggregate')).toThrow(/reserved/);
     expect(() => docPath('tickets', 'query')).toThrow(FundaUsageError);
     expect(() => collectionPath('batch')).toThrow(FundaUsageError);
+  });
+
+  it('refuses a lone surrogate with a FundaUsageError, not a raw URIError', () => {
+    for (const bad of ['\ud800', 'a\udfffb', 'x\ud83d']) {
+      expect(() => collectionPath(bad)).toThrow(FundaUsageError);
+      expect(() => docPath('tickets', bad)).toThrow(FundaUsageError);
+      expect(() => checkCollection(bad)).toThrow(FundaUsageError);
+      expect(() => checkId(bad)).toThrow(FundaUsageError);
+    }
+    expect(docPath('tickets', '\ud83d\ude00')).toBe('/tickets/%F0%9F%98%80');
   });
 
   it('refuses an id that is not a string', () => {

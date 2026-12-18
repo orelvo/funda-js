@@ -103,6 +103,9 @@ describe('createFunda', () => {
     const funda = createFunda({ url, key: TEST_ANON_KEY });
     usageError(() => funda.collection(''));
     usageError(() => funda.collection('batch'));
+    usageError(() => funda.collection('..'));
+    usageError(() => funda.collection('bad\ud800name'));
+    usageError(() => funda.collection(42 as never));
   });
 
   it('createFunda sends nothing', () => {

@@ -29,6 +29,12 @@ function checkName(kind: string, name: unknown, reserved: string[]): asserts nam
   if (name === '.' || name === '..') {
     throw new FundaUsageError(`The ${kind} cannot be "." or "..".`);
   }
+  try {
+    encodeURIComponent(name);
+  } catch {
+    // A lone surrogate cannot be written into a URL. The name is not echoed: it is not printable.
+    throw new FundaUsageError(`The ${kind} is not well-formed text (it contains a lone surrogate).`);
+  }
   if (reserved.includes(name)) {
     throw new FundaUsageError(`"${name}" is reserved and cannot be used as the ${kind}.`);
   }
