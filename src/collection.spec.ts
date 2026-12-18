@@ -285,6 +285,43 @@ describe('collection', () => {
       expect(sentBody(1)).toEqual({ title: 'x', if: { logic: 'and', filters: [open] } });
     });
 
+    it('a toJSON on the condition cannot turn a conditional write into an unconditional one', async () => {
+      const vanishing = (result: unknown) => ({ field: 'status', operator: 'eq', value: 'open', toJSON: () => result });
+      for (const result of [undefined, { logic: 'and', filters: [] }, null]) {
+        const condition = vanishing(result) as never;
+        await refusedLocally(
+          () => tickets.put('t1', { title: 'x' }, { if: condition }),
+          () => tickets.update('t1', { set: { a: 1 } }, { if: condition }),
+          () => tickets.remove('t1', { if: condition }),
+        );
+      }
+
+      const rewritten = vanishing(open) as never;
+      server.reply({ status: 200, json: doc() }, { status: 200, json: doc() }, { status: 204 });
+      await tickets.put('t1', { title: 'x' }, { if: rewritten });
+      await tickets.update('t1', { set: { a: 1 } }, { if: rewritten });
+      await tickets.remove('t1', { if: rewritten });
+      for (const index of [0, 1, 2]) expect(sentBody(index).if).toEqual({ logic: 'and', filters: [open] });
+    });
+
+    it('an ifAbsent getter that changes its answer cannot combine if-none-match with a condition', async () => {
+      const flipping = (answers: boolean[]) => ({
+        ifVersion: 3,
+        get ifAbsent() {
+          return answers.shift() ?? true;
+        },
+      });
+      server.reply({ status: 200, json: doc() });
+      await tickets.put('t1', { title: 'x' }, flipping([false, true, true]));
+      expect(server.requests).toHaveLength(1);
+      expect(server.requests[0]?.headers['if-none-match']).toBeUndefined();
+      expect(sentBody(0)).toEqual({ title: 'x', if_version: 3 });
+
+      const error = await tickets.put('t1', { title: 'x' }, flipping([true, false, false])).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(FundaUsageError);
+      expect(server.requests).toHaveLength(1);
+    });
+
     it('reserved keys coming out of toJSON are refused', async () => {
       await refusedLocally(
         () => tickets.put('t1', { toJSON: () => ({ if_version: 9 }) } as never, { ifVersion: 3 }),

@@ -39,14 +39,19 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The server wants a group; an empty one is refused there (400), so it is refused here too. */
+/**
+ * The condition as plain data, always a group. toJSON is applied here, once, and the checks run on the
+ * result, which is what gets sent: a toJSON on the condition cannot empty it after it was checked.
+ * The server refuses an empty group (400), so it is refused here too.
+ */
 export function toIfGroup(input: FundaCondition | FundaFilterGroup): FundaFilterGroup {
-  if (!isPlainObject(input)) throw new FundaUsageError('if must be a condition or a group of conditions.');
-  if (!('logic' in input)) return { logic: 'and', filters: [input as FundaCondition] };
-  if (!Array.isArray(input.filters) || input.filters.length === 0) {
+  const plain = toPlain(input);
+  if (!isPlainObject(plain)) throw new FundaUsageError('if must be a condition or a group of conditions.');
+  if (!('logic' in plain)) return { logic: 'and', filters: [plain as unknown as FundaCondition] };
+  if (!Array.isArray(plain.filters) || plain.filters.length === 0) {
     throw new FundaUsageError('if cannot be an empty group: it would be a write without a condition.');
   }
-  return input as FundaFilterGroup;
+  return plain as unknown as FundaFilterGroup;
 }
 
 /**
@@ -91,32 +96,40 @@ export function plainUpdateOps(ops: unknown): UpdateOps {
   return body as UpdateOps;
 }
 
-/** The control keys to add, one by one, at the top level of a write body. Empty when no condition was asked for. */
-export function controlKeys(
-  options: PutOptions | undefined,
-  allowIfAbsent = false,
-): { if?: FundaFilterGroup; if_version?: number | bigint } {
-  const keys: { if?: FundaFilterGroup; if_version?: number | bigint } = {};
-  if (options === undefined) return keys;
+export interface Control {
+  /** The control keys to add, one by one, at the top level of a write body. Empty when no condition was asked for. */
+  body: { if?: FundaFilterGroup; if_version?: number | bigint };
+  ifAbsent: boolean;
+  signal: AbortSignal | undefined;
+}
+
+/** Reads each option exactly once; callers use the result and never go back to `options`. */
+export function controlKeys(options: PutOptions | undefined, allowIfAbsent = false): Control {
+  const control: Control = { body: {}, ifAbsent: false, signal: undefined };
+  if (options === undefined) return control;
   if (typeof options !== 'object' || options === null) throw new FundaUsageError('The options must be an object.');
   for (const key of Object.keys(options)) {
     // Refused rather than ignored: a misspelt ifVersion would otherwise become an unconditional write.
     if (!OPTION_KEYS.includes(key)) throw new FundaUsageError(`"${key}" is not a write option.`);
   }
 
-  const { ifVersion, ifAbsent } = options;
-  if (options.if !== undefined) keys.if = toIfGroup(options.if);
+  const condition = options.if;
+  const ifVersion = options.ifVersion;
+  const ifAbsent = options.ifAbsent;
+  control.signal = options.signal;
+  if (condition !== undefined) control.body.if = toIfGroup(condition);
   if (ifVersion !== undefined) {
     const valid = typeof ifVersion === 'bigint' ? ifVersion > 0n : Number.isSafeInteger(ifVersion) && ifVersion > 0;
     if (!valid) throw new FundaUsageError('ifVersion must be a positive integer (a number or a BigInt).');
-    keys.if_version = ifVersion;
+    control.body.if_version = ifVersion;
   }
   if (ifAbsent !== undefined) {
     if (!allowIfAbsent) throw new FundaUsageError('ifAbsent is only available on put.');
     if (typeof ifAbsent !== 'boolean') throw new FundaUsageError('ifAbsent must be true or false.');
-    if (ifAbsent && Object.keys(keys).length > 0) {
+    if (ifAbsent && Object.keys(control.body).length > 0) {
       throw new FundaUsageError('ifAbsent cannot be combined with if or ifVersion.');
     }
+    control.ifAbsent = ifAbsent;
   }
-  return keys;
+  return control;
 }

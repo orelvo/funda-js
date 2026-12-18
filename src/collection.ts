@@ -50,27 +50,27 @@ export class Collection<T = Record<string, unknown>> {
     const path = docPath(this.name, id);
     // The order matters: plain data first, then the control keys on top of it, one by one.
     const body: Record<string, unknown> = plainDocument(doc, 'The document');
-    const control = controlKeys(options, true);
+    const { body: control, ifAbsent, signal } = controlKeys(options, true);
     if (control.if !== undefined) body.if = control.if;
     if (control.if_version !== undefined) body.if_version = control.if_version;
-    const headers = options?.ifAbsent ? ({ 'if-none-match': '*' } as const) : undefined;
-    return (await this.request({ method: 'PUT', path, body, headers, signal: options?.signal })) as FundaDoc<T>;
+    const headers = ifAbsent ? ({ 'if-none-match': '*' } as const) : undefined;
+    return (await this.request({ method: 'PUT', path, body, headers, signal })) as FundaDoc<T>;
   }
 
   async update(id: string, ops: UpdateOps, options?: WriteOptions): Promise<FundaDoc<T>> {
     const path = docPath(this.name, id);
     const body = plainUpdateOps(ops) as Record<string, unknown>;
-    const control = controlKeys(options);
+    const { body: control, signal } = controlKeys(options);
     if (control.if !== undefined) body.if = control.if;
     if (control.if_version !== undefined) body.if_version = control.if_version;
-    return (await this.request({ method: 'PATCH', path, body, signal: options?.signal })) as FundaDoc<T>;
+    return (await this.request({ method: 'PATCH', path, body, signal })) as FundaDoc<T>;
   }
 
   /** Sends a body only when a condition was asked for. */
   async remove(id: string, options?: WriteOptions): Promise<void> {
     const path = docPath(this.name, id);
-    const control = controlKeys(options);
+    const { body: control, signal } = controlKeys(options);
     const body = Object.keys(control).length > 0 ? control : undefined;
-    await this.request({ method: 'DELETE', path, body, signal: options?.signal });
+    await this.request({ method: 'DELETE', path, body, signal });
   }
 }

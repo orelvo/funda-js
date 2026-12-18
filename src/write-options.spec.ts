@@ -24,10 +24,12 @@ describe('toIfGroup', () => {
 
 describe('controlKeys', () => {
   it('returns only the keys that were asked for', () => {
-    expect(controlKeys(undefined)).toEqual({});
-    expect(controlKeys({ signal: new AbortController().signal })).toEqual({});
-    expect(controlKeys({ ifVersion: 3 })).toEqual({ if_version: 3 });
-    expect(controlKeys({ ifVersion: 3n, if: c1 })).toEqual({ if: { logic: 'and', filters: [c1] }, if_version: 3n });
+    const { signal } = new AbortController();
+    expect(controlKeys(undefined)).toEqual({ body: {}, ifAbsent: false, signal: undefined });
+    expect(controlKeys({ signal })).toEqual({ body: {}, ifAbsent: false, signal });
+    expect(controlKeys({ ifVersion: 3 }).body).toEqual({ if_version: 3 });
+    expect(controlKeys({ ifVersion: 3n, if: c1 }).body).toEqual({ if: { logic: 'and', filters: [c1] }, if_version: 3n });
+    expect(controlKeys({ ifAbsent: true }, true)).toMatchObject({ body: {}, ifAbsent: true });
   });
 
   it('ifVersion must be a positive integer or bigint', () => {
@@ -40,6 +42,41 @@ describe('controlKeys', () => {
     expect(() => controlKeys({ ifVerson: 3 } as never)).toThrow(/ifVerson/);
     expect(() => controlKeys({ ifAbsent: true } as never)).toThrow(/only.*put/);
     expect(() => controlKeys({ ifAbsent: true }, true)).not.toThrow();
+  });
+
+  it('reads every option exactly once', () => {
+    const reads: Record<string, number> = {};
+    const count = <V>(name: string, value: V): V => {
+      reads[name] = (reads[name] ?? 0) + 1;
+      return value;
+    };
+    const options = {
+      get if() {
+        return count('if', c1);
+      },
+      get ifVersion() {
+        return count('ifVersion', 3);
+      },
+      get ifAbsent() {
+        return count('ifAbsent', false);
+      },
+      get signal() {
+        return count('signal', undefined);
+      },
+    };
+    controlKeys(options, true);
+    expect(reads).toEqual({ if: 1, ifVersion: 1, ifAbsent: 1, signal: 1 });
+  });
+
+  it('the condition is plain data: a toJSON on it is applied once, before it is checked', () => {
+    const viaToJSON = { toJSON: () => c1 } as never;
+    const { body } = controlKeys({ if: viaToJSON });
+    expect(body.if).toEqual({ logic: 'and', filters: [c1] });
+    expect(JSON.stringify(body.if)).toBe(JSON.stringify({ logic: 'and', filters: [c1] }));
+    for (const result of [undefined, null, 'x', [c1], { logic: 'and', filters: [] }, { logic: 'and' }]) {
+      expect(() => controlKeys({ if: { toJSON: () => result } as never })).toThrow(FundaUsageError);
+    }
+    expect(() => controlKeys({ if: { logic: 'or', filters: { toJSON: () => [] } } as never })).toThrow(FundaUsageError);
   });
 });
 
