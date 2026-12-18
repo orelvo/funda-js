@@ -215,6 +215,133 @@ describe('sending queries', () => {
     });
   });
 
+  describe('the where that is checked is the where that is sent', () => {
+    const PAGE = { status: 200, json: { items: [], next: null, count: 0, groups: [] } };
+    const open = { field: 'status', operator: 'eq', value: 'open' };
+
+    it("a filter's toJSON cannot drop or replace the where", async () => {
+      class VanishingGroup {
+        logic = 'and';
+        filters = [open];
+        toJSON(): unknown {
+          return undefined;
+        }
+      }
+      // The whole group turns into nothing: refused when it is given, so list, count and aggregate never see it.
+      expect(() => tickets.where(new VanishingGroup() as never)).toThrow(FundaUsageError);
+
+      class VanishingCondition {
+        field = 'status';
+        operator = 'eq';
+        value = 'open';
+        toJSON(): unknown {
+          return undefined;
+        }
+      }
+      const hollow = tickets.where({ logic: 'and', filters: [new VanishingCondition() as never] }).limit(3);
+      expect(await rejection(hollow.list())).toBeInstanceOf(FundaUsageError);
+      expect(await rejection(hollow.count())).toBeInstanceOf(FundaUsageError);
+      const hollowForAggregate = tickets.where({ logic: 'and', filters: [new VanishingCondition() as never] });
+      expect(await rejection(hollowForAggregate.aggregate({ measures: { n: 'count' } }))).toBeInstanceOf(FundaUsageError);
+      expect(server.requests).toHaveLength(0);
+
+      class Rewriting {
+        field = 'a';
+        operator = 'eq';
+        value = 1;
+        toJSON(): unknown {
+          return open;
+        }
+      }
+      server.reply(PAGE, PAGE, PAGE);
+      const rewritten = tickets.where(new Rewriting() as never);
+      await rewritten.limit(3).list();
+      await rewritten.count();
+      await rewritten.aggregate({ measures: { n: 'count' } });
+      for (const index of [0, 1, 2]) expect(sentBody(index).where).toEqual({ logic: 'and', filters: [open] });
+    });
+
+    it('a getter on a condition is read once', async () => {
+      let reads = 0;
+      const condition = {
+        field: 'n',
+        operator: 'eq',
+        get value() {
+          reads += 1;
+          return reads === 1 ? 1 : 'changed after the check';
+        },
+      };
+      server.reply(PAGE, PAGE);
+      const query = tickets.where(condition);
+      await query.list();
+      await query.count();
+      expect(reads).toBe(1);
+      expect(sentBody(0).where).toEqual({ logic: 'and', filters: [{ field: 'n', operator: 'eq', value: 1 }] });
+      expect(sentBody(1).where).toEqual(sentBody(0).where);
+    });
+
+    it('a Proxy cannot show the check one filter and the request another', async () => {
+      const reads: Record<string, number> = {};
+      const shifty = new Proxy(
+        { field: 'n', operator: 'eq', value: 1 },
+        {
+          get(target, key, receiver) {
+            if (typeof key === 'string') reads[key] = (reads[key] ?? 0) + 1;
+            if (key === 'operator' && (reads.operator ?? 0) > 1) return 'eqq';
+            return Reflect.get(target, key, receiver) as unknown;
+          },
+        },
+      );
+      server.reply(PAGE);
+      await tickets.where(shifty).list();
+      expect(reads.operator).toBe(1);
+      expect(sentBody(0).where).toEqual({ logic: 'and', filters: [{ field: 'n', operator: 'eq', value: 1 }] });
+    });
+
+    it('changing the tree after where(tree) does not change the query', async () => {
+      const inner = { logic: 'and' as const, filters: [{ field: 'b', operator: 'eq', value: 2 }] };
+      const first = { field: 'a', operator: 'eq', value: 1 as unknown };
+      const tree = { logic: 'or' as 'or' | 'and', filters: [first, inner, first] };
+      const expected = JSON.parse(JSON.stringify(tree)) as unknown;
+      const query = tickets.where(tree);
+      tree.logic = 'and';
+      first.value = 'changed';
+      tree.filters.push({ field: 'c', operator: 'eqq', value: 3 });
+      inner.filters.length = 0;
+      server.reply(PAGE);
+      await query.list();
+      expect(sentBody(0).where).toEqual(expected);
+    });
+
+    it('toBody() returns a fresh copy: changing it changes no later request and no nextPage', async () => {
+      const query = tickets.where('a', '=', 1).orderBy('a').limit(2);
+      const expected = JSON.parse(JSON.stringify(query.toBody())) as Record<string, unknown>;
+      const scribble = (): void => {
+        const body = query.toBody();
+        body.where!.filters.length = 0;
+        body.sort![0]!.field = 'changed';
+        body.limit = 99;
+      };
+      scribble();
+      server.reply({ status: 200, json: { items: [], next: 'CUR1' } }, PAGE);
+      const page = await query.list();
+      scribble();
+      await page.nextPage();
+      expect(sentBody(0)).toEqual(expected);
+      expect(sentBody(1)).toEqual({ ...expected, after: 'CUR1' });
+      expect(query.toBody()).not.toBe(query.toBody());
+    });
+
+    it('an unsafe integer anywhere in a tree is still reported with issues and its path', async () => {
+      const tree = { logic: 'or' as const, filters: [open, { field: 'n', operator: 'terms', value: [1, 2 ** 53] }] };
+      const error = await rejection(tickets.where(tree).list());
+      expect(error).toBeInstanceOf(FundaUsageError);
+      expect((error as FundaUsageError).issues?.[0]?.kind).toBe('type_mismatch');
+      expect((error as FundaUsageError).issues?.[0]?.path).toMatch(/^where\.filters\[1\]\.value/);
+      expect(server.requests).toHaveLength(0);
+    });
+  });
+
   it('signals pass through', async () => {
     const controller = new AbortController();
     server.reply({ status: 200, json: { items: [], next: 'CUR1' } });

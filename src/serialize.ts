@@ -4,7 +4,7 @@ function at(path: string): string {
   return path === '' ? 'the top level' : path;
 }
 
-function plain(value: unknown, path: string, ancestors: Set<object>): unknown {
+function plain(value: unknown, path: string, ancestors: Set<object>, strict: boolean): unknown {
   // toJSON is only looked up on objects; a primitive (bigint included) is written as it is.
   if (typeof value === 'object' && value !== null) {
     const toJSON = (value as { toJSON?: unknown }).toJSON;
@@ -20,6 +20,7 @@ function plain(value: unknown, path: string, ancestors: Set<object>): unknown {
     case 'bigint':
       return value;
     case 'number':
+      if (!strict) return value;
       if (!Number.isFinite(value)) {
         throw new FundaUsageError(`Cannot send ${value} at ${at(path)}: JSON has no such number.`);
       }
@@ -41,12 +42,12 @@ function plain(value: unknown, path: string, ancestors: Set<object>): unknown {
   ancestors.add(value);
   let out: unknown;
   if (Array.isArray(value)) {
-    out = value.map((item, index) => plain(item, `${path}[${index}]`, ancestors) ?? null);
+    out = value.map((item, index) => plain(item, `${path}[${index}]`, ancestors, strict) ?? null);
   } else {
     // No prototype: a "__proto__" key stays an ordinary key, and nothing on the result has a toJSON.
     const object: Record<string, unknown> = Object.create(null);
     for (const key of Object.keys(value)) {
-      const item = plain((value as Record<string, unknown>)[key], path === '' ? key : `${path}.${key}`, ancestors);
+      const item = plain((value as Record<string, unknown>)[key], path === '' ? key : `${path}.${key}`, ancestors, strict);
       if (item !== undefined) object[key] = item;
     }
     out = object;
@@ -61,7 +62,16 @@ function plain(value: unknown, path: string, ancestors: Set<object>): unknown {
  * Unsafe integers, NaN, Infinity and circular references throw FundaUsageError.
  */
 export function toPlain(value: unknown): unknown {
-  return plain(value, '', new Set());
+  return plain(value, '', new Set(), true);
+}
+
+/**
+ * toPlain, except that numbers are passed through unjudged. For a filter that the filter check looks at
+ * next: that check reports an unsafe integer or a NaN with its position (`issues`), which a throw from
+ * here could not. Whatever it lets through still meets the strict rule when the request is written.
+ */
+export function toPlainForCheck(value: unknown): unknown {
+  return plain(value, '', new Set(), false);
 }
 
 function write(value: unknown): string {

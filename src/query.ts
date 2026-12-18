@@ -3,6 +3,7 @@ import { assertFilter, assertSort } from './check';
 import type { CallOptions, FundaDoc } from './collection';
 import { badResponse, FundaUsageError } from './errors';
 import type { RequestFn } from './request';
+import { toPlainForCheck } from './serialize';
 import { checkTypeName, cond, type Comparison, type CondOptions } from './tree';
 import { collectionPath } from './url';
 import type { FundaCondition, FundaDataType, FundaFilterGroup } from './write-options';
@@ -166,7 +167,7 @@ function mergeWhere(nodes: QueryState['nodes']): FundaFilterGroup | undefined {
   return { logic: 'and', filters: [...nodes] };
 }
 
-/** Pure: state in, body out. Checks nothing. */
+/** Pure: state in, body out. Checks nothing. A fresh copy every time, so no caller can reach into the state. */
 export function buildBody(state: QueryState): QueryBody {
   const body: QueryBody = {};
   const where = mergeWhere(state.nodes);
@@ -175,7 +176,7 @@ export function buildBody(state: QueryState): QueryBody {
   if (state.sort.length > 0) body.sort = [...state.sort];
   if (state.limit !== undefined) body.limit = state.limit;
   if (state.checkTypes) body.check_types = true;
-  return body;
+  return toPlainForCheck(body) as QueryBody;
 }
 
 /** An immutable query: every chained call returns a new one and leaves this one as it was. */
@@ -193,15 +194,15 @@ export class Query<T = Record<string, unknown>> {
   where(field: string, comparison: Comparison, value?: unknown, options?: CondOptions): Query<T>;
   where(tree: FundaCondition | FundaFilterGroup): Query<T>;
   where(first: string | FundaCondition | FundaFilterGroup, ...rest: unknown[]): Query<T> {
-    let node: FundaCondition | FundaFilterGroup;
-    if (typeof first === 'string') {
-      node = cond(first, rest[0] as Comparison, rest[1], rest[2] as CondOptions | undefined);
-    } else if (typeof first === 'object' && first !== null && !Array.isArray(first)) {
-      node = first;
-    } else {
+    if (typeof first !== 'string' && (typeof first !== 'object' || first === null || Array.isArray(first))) {
       throw new FundaUsageError('where() takes a field, a comparison and a value, or one condition or group.');
     }
-    return this.with({ nodes: [...this.state.nodes, node] });
+    const given = typeof first === 'string' ? cond(first, rest[0] as Comparison, rest[1], rest[2] as CondOptions | undefined) : first;
+    // Kept as plain data from here on: toJSON, getters and proxies are read now, once, and what is
+    // checked before sending is this copy, which is also what is sent. Later changes to the caller's tree do not reach it.
+    const node = toPlainForCheck(given);
+    if (!isObject(node)) throw new FundaUsageError('The condition given to where() is not an object once its toJSON is applied.');
+    return this.with({ nodes: [...this.state.nodes, node as unknown as FundaCondition | FundaFilterGroup] });
   }
 
   /**
