@@ -183,6 +183,11 @@ describe('request', () => {
     }
   });
 
+  it('a fetch that went missing is a usage error, not a network error', async () => {
+    vi.stubGlobal('fetch', undefined);
+    await expect(request({ method: 'GET', path: '/tickets/t1' })).rejects.toBeInstanceOf(FundaUsageError);
+  });
+
   it('never sends cookies', async () => {
     const spy = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', spy);

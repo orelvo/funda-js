@@ -1,6 +1,6 @@
 import { Collection } from './collection';
 import { FundaUsageError } from './errors';
-import { createRequest } from './request';
+import { assertFetch, createRequest } from './request';
 import { baseUrl, checkCollection } from './url';
 
 export interface FundaOptions {
@@ -44,6 +44,7 @@ export function createFunda(options: FundaOptions): Funda {
     throw new FundaUsageError('In a browser only an anon key (one that starts with fk_anon_) can be used.');
   }
 
+  assertFetch();
   const request = createRequest({ baseUrl: base, key });
   return {
     collection<T = Record<string, unknown>>(name: string) {

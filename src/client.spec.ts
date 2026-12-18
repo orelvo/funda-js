@@ -108,6 +108,15 @@ describe('createFunda', () => {
     usageError(() => funda.collection(42 as never));
   });
 
+  it('a runtime without fetch is refused at once', () => {
+    for (const missing of [undefined, 'not a function']) {
+      vi.stubGlobal('fetch', missing);
+      const error = usageError(() => createFunda({ url, key: TEST_ANON_KEY }));
+      expect(error.message).toContain('fetch');
+      expectNoKey(error, TEST_ANON_KEY);
+    }
+  });
+
   it('createFunda sends nothing', () => {
     const spy = vi.fn();
     vi.stubGlobal('fetch', spy);
