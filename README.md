@@ -26,7 +26,14 @@ await tickets.remove(ticket.id);
 - Conditional writes: `put`, `update` and `remove` take `{ if, ifVersion }`, and `put` also takes `{ ifAbsent: true }`. The `if` condition needs server support (until the server has it, the call fails with a `FundaError` whose `code` is `not_implemented`); the version condition (`ifVersion`) and `ifAbsent` work today.
 - A document cannot have a top-level `if` or `if_version` key.
 - Integers beyond 2^53 must be passed as `BigInt`; an unsafe integer is refused before anything is sent.
+- Reading is different: an integer beyond 2^53 in a document you read back has already lost precision (`JSON.parse` cannot hold it), and the client cannot repair that. Store such numbers (long ids, for example) as strings.
 - Server errors throw `FundaError` (`code`, `status`, `body`, ...); calls refused locally throw `FundaUsageError`. `createFunda()` and `funda.collection()` throw it synchronously; the collection methods are `async`, so there it arrives as a rejected promise. Nothing is retried, and there is no built-in timeout: pass `{ signal }`.
+
+## Files in `dist/`
+
+- `index.js` / `index.cjs`: the package entry points, for `import` and `require`.
+- `funda.mjs`: the whole client as one ES module file.
+- `funda.global.js`: for a classic `<script>` tag only. It defines the global `Funda` (`Funda.createFunda(...)`) and has no exports, so it cannot be imported as a module; use `funda.mjs` or the package entry for that.
 
 ## Development
 
