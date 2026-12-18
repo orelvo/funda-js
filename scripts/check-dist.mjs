@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { createContext, runInContext, runInNewContext } from 'node:vm';
+import { createContext, runInContext, runInNewContext, runInThisContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { ESM_BUNDLE, GLOBAL_BUNDLE } from './bundles.mjs';
 
@@ -87,9 +87,15 @@ const loaders = {
 };
 // A guard that only exists in src is no guard: the bundler once dropped one as dead code.
 // So the refusals below are asserted on every built file, the global bundle included.
-const noNetwork = () => Promise.reject(new Error('check-dist never talks to a network'));
+// No network here: this stands in for fetch, records each request body and answers with a reply every call accepts.
+const sent = [];
+const fakeFetch = async (_url, init) => {
+  sent.push(typeof init?.body === 'string' ? JSON.parse(init.body) : undefined);
+  return new Response('{"items":[],"next":null,"groups":[],"ok":true,"results":[{"id":"x"}]}', { status: 200 });
+};
 // `local` rebuilds a value inside the realm of the built code (the global bundle runs in its own context).
-async function checkGuards(name, built, local = (value) => value) {
+// `evaluate` does the same for a value only code can make (a class instance, a toJSON).
+async function checkGuards(name, built, local = (value) => value, evaluate = (code) => runInThisContext(`(${code})`)) {
   // True when the call is refused locally: it throws or rejects with a FundaUsageError.
   const refused = async (call) => {
     try {
@@ -124,6 +130,35 @@ async function checkGuards(name, built, local = (value) => value) {
   if (!misspelt || misspelt.issues?.[0]?.path !== 'if.filters[0].operator') {
     fail(6, `dist/${name} does not refuse a misspelt operator in a condition`);
   }
+  // A filter is checked as plain data, and that same data is sent: a toJSON cannot make the where disappear.
+  const condition = `new (class { constructor() { this.field = 'a'; this.operator = 'eq'; this.value = 1; } toJSON() { return undefined; } })()`;
+  const vanishing = {
+    'a group whose toJSON returns undefined': `new (class { constructor() { this.logic = 'and'; this.filters = [{ field: 'a', operator: 'eq', value: 1 }]; } toJSON() { return undefined; } })()`,
+    'a condition whose toJSON returns undefined': `({ logic: 'and', filters: [${condition}] })`,
+  };
+  for (const [what, code] of Object.entries(vanishing)) {
+    sent.length = 0;
+    const wasRefused = await refused(() => client.collection('tickets').where(evaluate(code)).limit(3).list());
+    const where = sent[0]?.where;
+    const stillThere = sent.length === 1 && Array.isArray(where?.filters) && where.filters.length > 0 && where.filters[0] !== null;
+    if (!wasRefused && !stillThere) fail(6, `dist/${name} sends a query without its filter for ${what}`);
+  }
+  sent.length = 0;
+  if (!(await refused(() => client.collection('tickets').query(evaluate(`({ limit: 1, toJSON() { return { mine: true }; } })`))))) {
+    fail(6, `dist/${name} accepts mine: true hidden behind a toJSON in a raw query`);
+  }
+  if (sent.length !== 0) fail(6, `dist/${name} sent a request for a refused raw query`);
+
+  // A batch that was sent cannot be sent or extended again.
+  sent.length = 0;
+  const batch = client.batch().add('orders', local({ a: 1 }));
+  await batch.commit();
+  const reused = [() => batch.commit(), () => batch.add('orders', local({ a: 2 }))];
+  for (const call of reused) {
+    if (!(await refused(call))) fail(6, `dist/${name} lets a committed batch be used again`);
+  }
+  if (sent.length !== 1) fail(6, `dist/${name} sent ${sent.length} requests for one committed batch`);
+
   const mongo = await refused(() =>
     client.collection('tickets').remove('t1', local({ if: { logic: 'and', filters: [{ $or: [] }] } })),
   );
@@ -133,7 +168,7 @@ async function checkGuards(name, built, local = (value) => value) {
 }
 
 const realFetch = globalThis.fetch;
-globalThis.fetch = noNetwork;
+globalThis.fetch = fakeFetch;
 for (const [name, load] of Object.entries(loaders)) {
   if (missing.includes(name)) continue;
   try {
@@ -149,10 +184,15 @@ globalThis.fetch = realFetch;
 if (!missing.includes(GLOBAL_BUNDLE)) {
   try {
     // Unlike rule 3 this context has the two platform globals the client needs to get as far as a guard.
-    const sandbox = { URL, fetch: noNetwork };
+    const sandbox = { URL, fetch: fakeFetch };
     const context = createContext(sandbox);
     runInContext(read(GLOBAL_BUNDLE), context);
-    await checkGuards(GLOBAL_BUNDLE, sandbox.Funda, (value) => runInContext(`(${JSON.stringify(value)})`, context));
+    await checkGuards(
+      GLOBAL_BUNDLE,
+      sandbox.Funda,
+      (value) => runInContext(`(${JSON.stringify(value)})`, context),
+      (code) => runInContext(`(${code})`, context),
+    );
   } catch (error) {
     fail(6, `dist/${GLOBAL_BUNDLE} fails the guard checks: ${error}`);
   }
