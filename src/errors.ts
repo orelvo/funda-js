@@ -67,6 +67,23 @@ export class FundaUsageError extends Error {
   }
 }
 
+/**
+ * Runs a recursive step over caller data. When the data is nested so deeply that the engine runs out of
+ * stack, that becomes a FundaUsageError. There is no depth limit of our own: the engine's is the limit.
+ */
+export function refuseTooDeep<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    // V8 and JavaScriptCore throw a RangeError, SpiderMonkey an InternalError; only the stack kind is ours.
+    const { name, message } = (typeof error === 'object' && error !== null ? error : {}) as { name?: unknown; message?: unknown };
+    if ((name === 'RangeError' || name === 'InternalError') && /call stack|recursion/i.test(String(message))) {
+      throw new FundaUsageError('The value is nested too deeply to check and send.');
+    }
+    throw error;
+  }
+}
+
 const HINT = 'On a direct connection, first check that the data host is reachable from outside';
 
 function isObject(value: unknown): value is Record<string, unknown> {

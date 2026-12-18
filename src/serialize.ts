@@ -1,4 +1,4 @@
-import { FundaUsageError } from './errors';
+import { FundaUsageError, refuseTooDeep } from './errors';
 
 function at(path: string): string {
   return path === '' ? 'the top level' : path;
@@ -62,7 +62,7 @@ function plain(value: unknown, path: string, ancestors: Set<object>, strict: boo
  * Unsafe integers, NaN, Infinity and circular references throw FundaUsageError.
  */
 export function toPlain(value: unknown): unknown {
-  return plain(value, '', new Set(), true);
+  return refuseTooDeep(() => plain(value, '', new Set(), true));
 }
 
 /**
@@ -71,7 +71,7 @@ export function toPlain(value: unknown): unknown {
  * here could not. Whatever it lets through still meets the strict rule when the request is written.
  */
 export function toPlainForCheck(value: unknown): unknown {
-  return plain(value, '', new Set(), false);
+  return refuseTooDeep(() => plain(value, '', new Set(), false));
 }
 
 function write(value: unknown): string {
@@ -86,5 +86,5 @@ function write(value: unknown): string {
 export function serialize(value: unknown): string {
   const tree = toPlain(value);
   if (tree === undefined) throw new FundaUsageError('There is nothing to send: the value is undefined, a function or a symbol.');
-  return write(tree);
+  return refuseTooDeep(() => write(tree));
 }

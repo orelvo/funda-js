@@ -6,7 +6,7 @@ import {
   JSONB_OPERATORS_BY_TYPE,
   validateJsonbFilter,
 } from '@orelvo/jsonb-query';
-import { FundaUsageError, type FundaIssue } from './errors';
+import { FundaUsageError, refuseTooDeep, type FundaIssue } from './errors';
 
 /** Every operator name that exists for some type. `elemmatch` is in none of the three exported tables. */
 const KNOWN_OPERATORS = new Set<string>([
@@ -41,6 +41,10 @@ function walkGroup(group: unknown, path: string, issues: FundaIssue[]): void {
 
 /** Issues with `path` written the way the server writes it: `<prefix>.filters[1].operator`. */
 export function checkFilter(group: unknown, prefix: string): FundaIssue[] {
+  return refuseTooDeep(() => findIssues(group, prefix));
+}
+
+function findIssues(group: unknown, prefix: string): FundaIssue[] {
   const issues: FundaIssue[] = [];
   walkGroup(group, '', issues);
 
