@@ -134,7 +134,8 @@ async function send<T>(context: QueryContext, body: QueryBody, signal: AbortSign
 
   const next = reply.next;
   const nextPage = async (options?: CallOptions): Promise<FundaPage<T> | null> => {
-    if (typeof next !== 'string') return null;
+    // An empty cursor is no cursor: sending it would fetch the first page again, for ever.
+    if (typeof next !== 'string' || next === '') return null;
     // The same query, minus what the server only does for a first page, plus the cursor.
     const following: Record<string, unknown> = {};
     for (const key of Object.keys(body)) {
@@ -290,8 +291,8 @@ export class Query<T = Record<string, unknown>> {
     // A count is not a page of results: no type mismatch warning for it.
     const quiet = { request: this.context.request, name: this.context.name };
     const page = await send<T>(quiet, body, options?.signal);
-    if (typeof page.count !== 'number') throw badResponse(200);
-    return { count: page.count, capped: page.count_capped === true };
+    if (!Number.isSafeInteger(page.count) || (page.count as number) < 0) throw badResponse(200);
+    return { count: page.count as number, capped: page.count_capped === true };
   }
 
   /**

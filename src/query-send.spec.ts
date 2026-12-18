@@ -374,6 +374,26 @@ describe('sending queries', () => {
     expect(sentBody(1)).toEqual({ where: and(c1), limit: 2, after: 'CUR1' });
   });
 
+  it('an empty next is the last page, so a paging loop ends', async () => {
+    for (const next of ['', undefined, 7, false]) {
+      server.reply({ status: 200, json: next === undefined ? { items: [] } : { items: [], next } });
+      const page = await tickets.list();
+      expect(await page.nextPage()).toBeNull();
+    }
+    expect(server.requests).toHaveLength(4);
+  });
+
+  it('count() only accepts a non-negative safe integer from the server', async () => {
+    for (const count of [-1, 1.5, 2 ** 53, '3', null, true]) {
+      server.reply({ status: 200, json: { items: [], next: null, count } });
+      const error = await rejection(tickets.count());
+      expect(error, String(count)).toBeInstanceOf(FundaError);
+      expect((error as FundaError).code).toBe('bad_response');
+    }
+    server.reply({ status: 200, json: { items: [], next: null, count: 0 } });
+    expect(await tickets.count()).toEqual({ count: 0, capped: false });
+  });
+
   it('signals pass through', async () => {
     const controller = new AbortController();
     server.reply({ status: 200, json: { items: [], next: 'CUR1' } });
