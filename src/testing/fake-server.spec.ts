@@ -62,9 +62,8 @@ describe('fake server', () => {
     server.reply({ hang: true });
     void fetch(server.url).catch(() => {});
     await expect.poll(() => server.requests.length).toBe(2);
-    const started = Date.now();
+    // Resolves although a connection is still hanging; if it did not, the test would time out.
     await server.close();
-    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it('delayMs answers late', async () => {

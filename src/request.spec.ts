@@ -143,10 +143,13 @@ describe('request', () => {
     expect(timedOut).not.toBeInstanceOf(FundaError);
     expect((timedOut as Error).name).toBe('TimeoutError');
 
-    server.reply({ status: 200, json: {}, delayMs: 200 });
+    // Cancelled in flight: the server holds the request and never answers, so no timer can win the race.
+    server.reply({ hang: true });
     const later = new AbortController();
-    setTimeout(() => later.abort(), 20);
-    const cancelled = await request({ method: 'GET', path: '/tickets/t1', signal: later.signal }).catch((e: Error) => e);
+    const pending = request({ method: 'GET', path: '/tickets/t1', signal: later.signal }).catch((e: Error) => e);
+    await expect.poll(() => server.requests.length).toBe(2);
+    later.abort();
+    const cancelled = await pending;
     expect(cancelled).not.toBeInstanceOf(FundaError);
     expect((cancelled as Error).name).toBe('AbortError');
   });
