@@ -84,6 +84,13 @@ describe('serialize', () => {
     }
   });
 
+  it('unboxes boxed primitives, a boxed BigInt included', () => {
+    expect(serialize({ n: Object(5n) })).toBe('{"n":5}');
+    expect(serialize({ n: Object(9007199254740993n) })).toBe('{"n":9007199254740993}');
+    expect(serialize([new Number(1), new String('s'), new Boolean(false)])).toBe('[1,"s",false]');
+    expect(toPlain(Object(5n))).toBe(5n);
+  });
+
   it('drops symbols like JSON.stringify', () => {
     expect(serialize({ s: Symbol('x'), k: 1 })).toBe('{"k":1}');
     expect(serialize([Symbol('x')])).toBe('[null]');

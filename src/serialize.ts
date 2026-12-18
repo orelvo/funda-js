@@ -10,7 +10,9 @@ function plain(value: unknown, path: string, ancestors: Set<object>): unknown {
     const toJSON = (value as { toJSON?: unknown }).toJSON;
     if (typeof toJSON === 'function') value = toJSON.call(value);
   }
-  if (value instanceof Number || value instanceof String || value instanceof Boolean) value = value.valueOf();
+  if (value instanceof Number || value instanceof String || value instanceof Boolean || value instanceof BigInt) {
+    value = value.valueOf();
+  }
 
   switch (typeof value) {
     case 'string':
