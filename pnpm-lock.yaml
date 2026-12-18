@@ -11,6 +11,12 @@ importers:
       '@changesets/cli':
         specifier: ^3.2.0
         version: 3.2.0
+      '@orelvo/data-transform':
+        specifier: 0.2.0
+        version: 0.2.0
+      '@orelvo/jsonb-query':
+        specifier: 0.4.0
+        version: 0.4.0
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
@@ -312,6 +318,12 @@ packages:
     peerDependencies:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
+
+  '@orelvo/data-transform@0.2.0':
+    resolution: {integrity: sha512-Yz+N/dyia0LqRD0OZY9XBz41PGt4OqDWFwLs8b8sMDRj3kRvuPZOWLLlnC5HbIHKPRpsmldDMdPlS1uIr0hZNQ==}
+
+  '@orelvo/jsonb-query@0.4.0':
+    resolution: {integrity: sha512-H/KxSswKAhMHcOwv4ykLvGIPVMG7l9Ju5WBUN9GtHZn/AI56YhOujRkxE7xYYmC/SVos9oAJ//RbVg/FCJ+ZmA==}
 
   '@oxc-project/types@0.101.0':
     resolution: {integrity: sha512-nuFhqlUzJX+gVIPPfuE6xurd4lST3mdcWOhyK/rZO0B9XWMKm79SuszIQEnSMmmDhq1DC8WWVYGVd+6F93o1gQ==}
@@ -1342,6 +1354,10 @@ snapshots:
       '@emnapi/runtime': 1.10.0
       '@tybys/wasm-util': 0.10.5
     optional: true
+
+  '@orelvo/data-transform@0.2.0': {}
+
+  '@orelvo/jsonb-query@0.4.0': {}
 
   '@oxc-project/types@0.101.0': {}
 
