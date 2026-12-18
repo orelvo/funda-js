@@ -1,0 +1,5 @@
+{
+  "method": "GET",
+  "path": "/docs/v1/tickets/a%2Fb%20c",
+  "headers": { "apikey": "<key>", "x-client-info": "funda-js/<version>" }
+}

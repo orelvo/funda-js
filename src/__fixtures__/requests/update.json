@@ -1,0 +1,6 @@
+{
+  "method": "PATCH",
+  "path": "/docs/v1/tickets/t1",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "body": { "set": { "status": "done", "meta.closed_by": "amy" }, "unset": ["draft"], "inc": { "reopen": 1 } }
+}
