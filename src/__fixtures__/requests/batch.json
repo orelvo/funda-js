@@ -1,0 +1,6 @@
+{
+  "method": "POST",
+  "path": "/docs/v1/batch",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "bodyText": "{\"ops\":[{\"op\":\"patch\",\"collection\":\"items\",\"id\":\"A12\",\"inc\":{\"stock\":-3},\"if\":{\"logic\":\"and\",\"filters\":[{\"field\":\"stock\",\"operator\":\"gte\",\"value\":3}]}},{\"op\":\"insert\",\"collection\":\"orders\",\"data\":{\"item\":\"A12\",\"qty\":3}},{\"op\":\"patch\",\"collection\":\"tickets\",\"id\":\"t1\",\"set\":{\"status\":\"done\"},\"if_version\":4}]}"
+}

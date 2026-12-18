@@ -5,6 +5,16 @@ export interface FundaIssue {
   message: string;
 }
 
+/**
+ * For caller-supplied text that a local message echoes (an option name, a key, a path). Any run of 16 or
+ * more characters is cut to its first 12: enough to recognise a typo, and a secret that was pasted where
+ * a name belongs is never reproduced whole in an error.
+ */
+export function clip(text: string): string {
+  // Cut by code point: slicing UTF-16 units could leave half of a surrogate pair.
+  return text.replace(/[^\s"'.[\]]{16,}/gu, (run) => Array.from(run).slice(0, 12).join('') + '…');
+}
+
 /** One entry of the server's `fields[]` on a 422. `index` only appears for multi-document adds and batches. */
 export interface FundaFieldError {
   index?: number;
@@ -64,6 +74,23 @@ export class FundaUsageError extends Error {
     super(message);
     this.name = 'FundaUsageError';
     this.issues = issues;
+  }
+}
+
+/**
+ * Runs a recursive step over caller data. When the data is nested so deeply that the engine runs out of
+ * stack, that becomes a FundaUsageError. There is no depth limit of our own: the engine's is the limit.
+ */
+export function refuseTooDeep<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    // V8 and JavaScriptCore throw a RangeError, SpiderMonkey an InternalError; only the stack kind is ours.
+    const { name, message } = (typeof error === 'object' && error !== null ? error : {}) as { name?: unknown; message?: unknown };
+    if ((name === 'RangeError' || name === 'InternalError') && /call stack|recursion/i.test(String(message))) {
+      throw new FundaUsageError('The value is nested too deeply to check and send.');
+    }
+    throw error;
   }
 }
 

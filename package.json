@@ -1,7 +1,6 @@
 {
   "name": "@orelvo/funda-js",
   "version": "0.0.0",
-  "private": true,
   "description": "JavaScript client for Funda.",
   "type": "module",
   "main": "dist/index.cjs",
@@ -19,7 +18,7 @@
   "files": ["dist", "README.md"],
   "publishConfig": { "access": "public" },
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node scripts/integrity.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest --run",
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm check:dist",
@@ -36,6 +35,8 @@
   "packageManager": "pnpm@10.24.0",
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
+    "@orelvo/data-transform": "0.2.0",
+    "@orelvo/jsonb-query": "0.4.0",
     "@types/node": "22.20.8",
     "tsdown": "0.17.0-beta.6",
     "typescript": "^5.7.3",

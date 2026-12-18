@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/docs/v1/tickets/query",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "body": {
+    "where": { "logic": "and", "filters": [{ "field": "a", "operator": "eq", "value": 1 }] },
+    "sort": [{ "field": "a", "direction": "asc" }],
+    "limit": 2,
+    "after": "CUR1"
+  }
+}

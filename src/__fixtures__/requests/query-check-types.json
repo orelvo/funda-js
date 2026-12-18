@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/docs/v1/tickets/query",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "body": {
+    "where": { "logic": "and", "filters": [{ "field": "cost", "operator": "gt", "value": 3 }] },
+    "check_types": true
+  }
+}

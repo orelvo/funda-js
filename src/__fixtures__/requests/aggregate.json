@@ -1,0 +1,6 @@
+{
+  "method": "POST",
+  "path": "/docs/v1/tickets/aggregate",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "bodyText": "{\"where\":{\"logic\":\"and\",\"filters\":[{\"field\":\"status\",\"operator\":\"eq\",\"value\":\"open\"}]},\"group_by\":\"status\",\"measures\":{\"n\":\"count\",\"total\":{\"sum\":\"cost\"}}}"
+}

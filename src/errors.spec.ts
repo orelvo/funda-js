@@ -126,3 +126,12 @@ describe('errors', () => {
     expect(new FundaUsageError('bad filter').issues).toBeUndefined();
   });
 });
+
+describe('clip', () => {
+  it('cuts by code point, so an emoji is never left as half a surrogate pair', async () => {
+    const { clip } = await import('./errors');
+    const cut = clip('abcdefghijk' + '😀'.repeat(6));
+    expect(cut).toBe('abcdefghijk😀…');
+    expect(/[\ud800-\udfff]/.test(cut.replace(/[\ud800-\udbff][\udc00-\udfff]/g, ''))).toBe(false);
+  });
+});

@@ -1,10 +1,10 @@
 // The key may appear in the apikey header and nowhere else. Same rule as Funda's own keyleaktest:
 // no output may contain any 16 consecutive characters of the key.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFunda } from './client';
+import { createFunda, type Funda } from './client';
 import type { Collection } from './collection';
 import { FundaError, FundaUsageError } from './errors';
-import { type FakeServer, startFakeServer } from './testing/fake-server';
+import { type FakeReply, type FakeServer, startFakeServer } from './testing/fake-server';
 import { TEST_SVC_KEY } from './testing/keys';
 import { leaks } from './testing/leaks';
 
@@ -41,18 +41,20 @@ async function thrownBy(call: () => unknown): Promise<unknown> {
 
 describe('the key never leaks', () => {
   let server: FakeServer;
+  let funda: Funda;
   let tickets: Collection;
   let consoleSpies: Array<ReturnType<typeof vi.spyOn>>;
 
   beforeEach(async () => {
     consoleSpies = CONSOLE_METHODS.map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
     server = await startFakeServer();
-    tickets = createFunda({ url: server.url, key: TEST_SVC_KEY }).collection('tickets');
+    funda = createFunda({ url: server.url, key: TEST_SVC_KEY });
+    tickets = funda.collection('tickets');
   });
   afterEach(async () => {
     vi.unstubAllGlobals();
     await server.close();
-    // Holds for every test in this file: the client writes nothing to the console.
+    // Holds for every test in this file: without warnTypeMismatch the client writes nothing to the console.
     for (const spy of consoleSpies) {
       for (const args of spy.mock.calls) for (const arg of args) expect(leaks(String(arg), TEST_SVC_KEY)).toBe(false);
       expect(spy).not.toHaveBeenCalled();
@@ -60,7 +62,7 @@ describe('the key never leaks', () => {
     vi.restoreAllMocks();
   });
 
-  const everyWrite = (): Array<() => Promise<unknown>> => [
+  const everyCall = (): Array<() => Promise<unknown>> => [
     () => tickets.get('t1'),
     () => tickets.add({ title: 'x' }),
     () => tickets.put('t1', { title: 'x' }),
@@ -69,7 +71,22 @@ describe('the key never leaks', () => {
     () => tickets.put('t1', { title: 'x' }, { ifAbsent: true }),
     () => tickets.update('t1', { set: { a: 1 } }, { ifVersion: 3 }),
     () => tickets.remove('t1', { ifVersion: 3 }),
+    () => tickets.where('status', '=', 'open').orderBy('due').limit(5).list(),
+    () => tickets.where('status', '=', 'open').list({ count: true }),
+    () => tickets.where('status', '=', 'open').count(),
+    () => tickets.query({ where: { logic: 'and', filters: [{ field: 'a', operator: 'eq', value: 1 }] }, limit: 1 }),
+    () => tickets.where('status', '=', 'open').aggregate({ group_by: 'assignee', measures: { n: 'count' } }),
+    () =>
+      funda
+        .batch()
+        .add('orders', { item: 'A12' })
+        .put('items', 'A12', { stock: 5 }, { ifVersion: 2 })
+        .update('items', 'A13', { inc: { stock: -1 } }, { if: { field: 'stock', operator: 'gte', value: 1 } })
+        .remove('orders', 'o1')
+        .commit(),
   ];
+  /** A reply every call above accepts as a success. */
+  const OK = { status: 200, json: { items: [], next: null, count: 0, groups: [], ok: true, results: [] } };
 
   it('the scanner finds a 16-character window', () => {
     expect(leaks('prefix ' + TEST_SVC_KEY.slice(20, 36) + ' suffix', TEST_SVC_KEY)).toBe(true);
@@ -127,7 +144,7 @@ describe('the key never leaks', () => {
         Object.assign(new TypeError('bad header value "' + TEST_SVC_KEY + '"'), { cause: new Error(TEST_SVC_KEY) }),
       ),
     );
-    for (const call of everyWrite()) {
+    for (const call of everyCall()) {
       const error = await thrownBy(call);
       expect(error).toBeInstanceOf(FundaError);
       expect((error as FundaError).code).toBe('network');
@@ -171,9 +188,9 @@ describe('the key never leaks', () => {
   });
 
   it('the key is only ever in the apikey header', async () => {
-    const calls = everyWrite();
+    const calls = everyCall();
     for (const call of calls) {
-      server.reply({ status: 200, json: {} });
+      server.reply(OK);
       await call();
     }
     expect(server.requests).toHaveLength(calls.length);
@@ -191,7 +208,7 @@ describe('the key never leaks', () => {
     const other = await startFakeServer();
     try {
       for (const status of [301, 302, 303, 307, 308]) {
-        for (const call of everyWrite()) {
+        for (const call of everyCall()) {
           server.reply({ status, headers: { location: other.url + '/docs/v1/tickets/t1' } });
           other.reply({ status: 200, json: {} });
           const error = await thrownBy(call);
@@ -205,12 +222,135 @@ describe('the key never leaks', () => {
     }
   });
 
+  it('nextPage keeps the key to the apikey header, also when it fails or is redirected', async () => {
+    const firstPage = async () => {
+      server.reply({ status: 200, json: { items: [], next: 'CUR1' } });
+      return tickets.where('status', '=', 'open').list();
+    };
+    const first = await firstPage();
+    server.reply({ status: 200, json: { items: [], next: null } });
+    await first.nextPage();
+    expect(server.requests).toHaveLength(2);
+    for (const request of server.requests) {
+      expect(request.headers.apikey).toBe(TEST_SVC_KEY);
+      expect(leaks(request.path + request.bodyText, TEST_SVC_KEY)).toBe(false);
+    }
+
+    const other = await startFakeServer();
+    try {
+      const failures: FakeReply[] = [
+        { status: 400, json: { code: 'invalid_request', message: 'm', path: 'where.filters[0]', reason: 'invalid' } },
+        { status: 200, headers: { 'content-type': 'text/html' }, text: '<html>login</html>' },
+        { status: 307, headers: { location: other.url + '/docs/v1/tickets/query' } },
+      ];
+      for (const failure of failures) {
+        const page = await firstPage();
+        server.reply(failure);
+        other.reply(OK);
+        const error = await thrownBy(() => page.nextPage());
+        expect(error).toBeInstanceOf(FundaError);
+        scanError(error, TEST_SVC_KEY);
+      }
+      expect(other.requests).toHaveLength(0);
+    } finally {
+      await other.close();
+    }
+
+    const page = await firstPage();
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('bad header value "' + TEST_SVC_KEY + '"')));
+    const error = await thrownBy(() => page.nextPage());
+    expect((error as FundaError).code).toBe('network');
+    scanError(error, TEST_SVC_KEY);
+  });
+
+  it('batch failures do not carry the key', async () => {
+    const replies: FakeReply[] = [
+      { status: 409, json: { ok: false, failed: { index: 0, code: 'version_conflict', message: 'version is 5' } } },
+      {
+        status: 422,
+        json: {
+          ok: false,
+          failed: { index: 1, code: 'invalid', message: 'm', fields: [{ index: 1, path: 'qty', code: 'wrong_type', message: 'm' }] },
+        },
+      },
+      { status: 200, json: { ok: false, failed: { index: 0, code: 'forbidden', message: '' } } },
+      { status: 200, json: { ok: true } },
+      { status: 403, json: { code: 'forbidden', message: '' } },
+    ];
+    for (const reply of replies) {
+      server.reply(reply);
+      const error = await thrownBy(() => funda.batch().add('orders', { a: 1 }).put('items', 'A12', { b: 2 }).commit());
+      expect(error).toBeInstanceOf(FundaError);
+      scanError(error, TEST_SVC_KEY);
+    }
+    const local = [
+      () => funda.batch().add('..', {}),
+      () => funda.batch().add('orders', { if_version: 1 }),
+      () => funda.batch().update('items', 'A', { set: { a: 1 }, op: 'delete' } as never),
+      () => funda.batch().remove('items', 'A', { if: { field: 'a', operator: 'eqq', value: 1 } }).commit(),
+      () => funda.batch().commit(),
+    ];
+    for (const call of local) {
+      const error = await thrownBy(call);
+      expect(error).toBeInstanceOf(FundaUsageError);
+      scanError(error, TEST_SVC_KEY);
+    }
+    expect(server.requests).toHaveLength(replies.length);
+  });
+
+  it('a key pasted where a name belongs is not echoed back whole by a local error', async () => {
+    // Local messages name the offending option, key or operator. If that "name" is a key that was
+    // pasted into the wrong place, only its first characters are shown, never 16 in a row.
+    const KEY = TEST_SVC_KEY;
+    const open = { field: 'status', operator: 'eq', value: 'open' };
+    const positions: Record<string, () => unknown> = {
+      'write option name': () => tickets.put('t1', { a: 1 }, { [KEY]: 1 } as never),
+      'update key': () => tickets.update('t1', { set: { a: 1 }, [KEY]: 1 } as never),
+      'update path under a reserved name': () => tickets.update('t1', { set: { [`if.${KEY}`]: 1 } }),
+      'unset path under a reserved name': () => tickets.update('t1', { unset: [`if_version.${KEY}`] }),
+      'batch option name': () => funda.batch().remove('items', 'A', { [KEY]: 1 } as never),
+      'batch update key': () => funda.batch().update('items', 'A', { set: { a: 1 }, [KEY]: 1 } as never),
+      'aggregate parameter name': () => tickets.aggregate({ measures: { n: 'count' }, [KEY]: 1 } as never),
+      'measure name': () => tickets.aggregate({ measures: { [`1${KEY}`]: 'count' } }),
+      'measure name with a bad value': () => tickets.aggregate({ measures: { [`m${KEY}`.slice(0, 60)]: 5 } } as never),
+      'comparison name': () => tickets.where('a', KEY),
+      'unknown key in a condition': () => tickets.where({ ...open, [KEY]: 1 } as never).list(),
+      'unknown key in a group': () => tickets.query({ where: { logic: 'and', filters: [open], [KEY]: 1 } } as never),
+      'unknown key in a write condition': () => tickets.remove('t1', { if: { ...open, [KEY]: 1 } as never }),
+      'unknown key in a batch condition': () => funda.batch().remove('items', 'A', { if: { ...open, [KEY]: 1 } as never }).commit(),
+      'operator name': () => tickets.where('a', KEY, 1).list(),
+      'type name': () => tickets.where('a', '=', 1, { type: KEY as never }),
+      'dataType in a tree': () => tickets.where({ ...open, dataType: KEY } as never).list(),
+      'logic name': () => tickets.where({ logic: KEY, filters: [open] } as never).list(),
+      'sort direction': () => tickets.query({ sort: [{ field: 'a', direction: KEY }] } as never),
+      'document field holding an unsafe integer': () => tickets.put('t1', { [KEY]: 2 ** 53 }),
+      'document field holding a cycle': () => {
+        const doc: Record<string, unknown> = {};
+        doc[KEY] = doc;
+        return tickets.add(doc);
+      },
+      'field name of a condition': () => tickets.where(KEY, '='),
+    };
+    for (const [position, call] of Object.entries(positions)) {
+      const error = await thrownBy(call);
+      expect(error, position).toBeInstanceOf(FundaUsageError);
+      for (const text of errorTexts(error)) expect(leaks(text, KEY), `${position}: ${text.slice(0, 120)}`).toBe(false);
+    }
+    expect(server.requests).toHaveLength(0);
+
+    // What is shown instead: the first characters and an ellipsis, enough to recognise a typo.
+    const shown = (await thrownBy(positions['write option name']!)) as FundaUsageError;
+    expect(shown.message).toContain(KEY.slice(0, 12) + '…');
+    const short = (await thrownBy(() => tickets.put('t1', { a: 1 }, { ifVerson: 3 } as never))) as FundaUsageError;
+    expect(short.message).toContain('"ifVerson"');
+  });
+
   it('nothing is written to the console', async () => {
-    for (const call of everyWrite()) {
-      server.reply({ status: 200, json: {} });
+    for (const call of everyCall()) {
+      server.reply(OK);
       await call();
     }
-    for (const call of everyWrite()) {
+    for (const call of everyCall()) {
       server.reply({ status: 409, json: { code: 'version_conflict', message: 'version is 5' } });
       await thrownBy(call);
     }

@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/docs/v1/tickets/query",
+  "headers": { "apikey": "<key>", "content-type": "application/json", "x-client-info": "funda-js/<version>" },
+  "body": {
+    "where": {
+      "logic": "and",
+      "filters": [
+        { "field": "status", "operator": "eq", "value": "open" },
+        { "field": "due", "operator": "lte", "value": "2026-12-31" },
+        { "field": "tags", "dataType": "array", "elementType": "string", "operator": "eq", "value": "urgent" }
+      ]
+    },
+    "sort": [{ "field": "due", "direction": "asc" }],
+    "limit": 20
+  }
+}

@@ -67,6 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+      integrity: ${{ steps.integrity.outputs.json }}
     permissions:
       contents: read
     steps:
@@ -79,6 +80,9 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Read the bundle hashes
+        id: integrity
+        run: echo "json=$(tr -d '\n' < dist/integrity.json)" >> "$GITHUB_OUTPUT"
       - name: Pack packages
         id: pack
         uses: changesets/action/pack@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
@@ -119,3 +123,13 @@ jobs:
           NPM_CONFIG_PROVENANCE: true
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+      - name: Add the bundle hashes to the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INTEGRITY: ${{ needs.pack.outputs.integrity }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="$(gh release list --limit 20 --json tagName --jq "[.[].tagName | select(endswith(\"v$version\") or endswith(\"@$version\"))][0]")"
+          test -n "$tag" && test "$tag" != "null"
+          { gh release view "$tag" --json body --jq .body; printf '\n## Subresource Integrity\n\n```json\n%s\n```\n' "$INTEGRITY"; } > notes.md
+          gh release edit "$tag" --notes-file notes.md
