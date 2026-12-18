@@ -1,39 +1,184 @@
 # @orelvo/funda-js
 
-JavaScript client for Funda's document API (`/docs/v1`). Runs in browsers that support ES2023 and in Node 22 or later. No runtime dependencies.
+JavaScript client for Funda's document API. No runtime dependencies.
 
-**Status: direct connections can read and write documents.** Queries and batches land in the next pull request. Nothing is published to npm yet.
+- **Server:** requires a Funda server with the document door (`/docs/v1`).
+- **Runtimes:** browsers that support ES2023, and Node 22 or later (22.13 to develop this package).
+- **This version only has direct connections:** `createFunda({ url, key })`. Calling `createFunda()` without arguments (the same-site connection from a Publica page), and the `root` and `preferMember` options, are not available in this version and throw.
 
 ## Usage
 
 ```js
-import { createFunda } from '@orelvo/funda-js';
+import { createFunda, cond, or } from '@orelvo/funda-js';
 
 const funda = createFunda({ url: 'https://funda.example', key: '<anon key>' });
 const tickets = funda.collection('tickets');
+// TypeScript: funda.collection<Ticket>('tickets') types `data` as Ticket.
 
 const added = await tickets.add({ title: 'printer jam', status: 'open' });
 const ticket = await tickets.get(added.id);
 // ticket = { id, version, created_at, updated_at, mine, data: { title, status } }
 
-await tickets.update(ticket.id, { set: { status: 'done' } }, { ifVersion: ticket.version });
-await tickets.put('fixed-id', { title: 'first' }, { ifAbsent: true });
+await tickets.put(ticket.id, { title: 'printer jam', status: 'doing' }); // replaces the whole document
+await tickets.update(ticket.id, { set: { status: 'done' }, inc: { reopened: 1 } }, { ifVersion: ticket.version });
 await tickets.remove(ticket.id);
+
+const page = await tickets
+  .where('status', '=', 'open')
+  .where('due', '<=', '2026-12-31')
+  .where('tags', 'has', 'urgent')
+  .orderBy('due')
+  .limit(20)
+  .list();
+const more = await page.nextPage(); // null after the last page
 ```
 
-- Writes send the bare document; what comes back has your content under `.data`.
-- In a browser only an anon key (`fk_anon_...`) is accepted. The key is sent in the `apikey` header and nowhere else.
-- Conditional writes: `put`, `update` and `remove` take `{ if, ifVersion }`, and `put` also takes `{ ifAbsent: true }`. The `if` condition needs server support (until the server has it, the call fails with a `FundaError` whose `code` is `not_implemented`); the version condition (`ifVersion`) and `ifAbsent` work today.
-- A document cannot have a top-level `if` or `if_version` key.
-- Integers beyond 2^53 must be passed as `BigInt`; an unsafe integer is refused before anything is sent.
-- Reading is different: an integer beyond 2^53 in a document you read back has already lost precision (`JSON.parse` cannot hold it), and the client cannot repair that. Store such numbers (long ids, for example) as strings.
-- Server errors throw `FundaError` (`code`, `status`, `body`, ...); calls refused locally throw `FundaUsageError`. `createFunda()` and `funda.collection()` throw it synchronously; the collection methods are `async`, so there it arrives as a rejected promise. Nothing is retried, and there is no built-in timeout: pass `{ signal }`.
+### What goes in and what comes out
+
+- A write sends the bare document. What comes back wraps it: your content is under `.data`, next to the fields Funda manages (`id`, `version`, `created_at`, `updated_at`, `mine`). The client neither flattens this nor adds a layer of its own, so it is `ticket.data.title`, never `ticket.data.data`.
+- Field names in replies are the server's (`created_at`, `count_capped`, `type_mismatch`, ...). Fields this version does not know are kept as they are.
+- `get` throws a `FundaError` with code `not_found`; it never returns `null`. `remove` resolves to `undefined`. `add` with an array adds several documents in one transaction and resolves to `{ items: [...] }`.
+
+### Keys
+
+- The key is sent in the `apikey` header and nowhere else: never in a URL, an error or the console.
+- In a browser only an anon key (`fk_anon_...`) is accepted; any other key is refused before anything is sent. "In a browser" means there is a `document` or a `WorkerGlobalScope`, so test environments such as jsdom and happy-dom, and some edge runtimes, count as browsers and refuse a service key too.
+- What an anon key cannot do (the server refuses it): only one document per `add` (no arrays), no `put`, `update` or `remove`, no batch, no `aggregate`, and at most 10 conditions in a query.
+
+### Conditional writes
+
+`put`, `update` and `remove` take `{ if, ifVersion }`; `put` also takes `{ ifAbsent: true }`.
+
+```js
+await tickets.update(id, { set: { status: 'done' } }, { ifVersion: 4 });     // 409 version_conflict otherwise
+await tickets.put('fixed-id', { title: 'first' }, { ifAbsent: true });        // 412 exists otherwise
+await tickets.update(id, { inc: { stock: -3 } }, { if: cond('stock', '>=', 3) });
+```
+
+- The version condition (`ifVersion`) and `ifAbsent` work today. The `if` condition needs server support: until the server has it, the server answers 501 and the call throws a `FundaError` whose `code` is `not_implemented`.
+- `ifAbsent` cannot be combined with `if` or `ifVersion`. An option the client does not know (a misspelt `ifVerson`, say) is refused instead of being ignored.
+- A document cannot have a top-level `if` or `if_version` key (the server reads them as the write condition), and `update` cannot set, unset or increment a path that starts with either name. Deeper down they are fine.
+
+### Large integers
+
+- To write an integer beyond 2^53, pass a `BigInt`; it is written into the request digit for digit. A plain number that large is refused before anything is sent, because JavaScript no longer holds it exactly.
+- Reading is different: an integer beyond 2^53 in a reply has already lost precision (`JSON.parse` cannot hold it), in documents and in `aggregate` values alike, and the client cannot repair that. For long ids and the like, store them as strings.
+
+## Queries
+
+| Call | Sent as |
+|---|---|
+| `where(f, '=' / '!=' / '>' / '>=' / '<' / '<=', v)` | `eq`, `neq`, `gt`, `gte`, `lt`, `lte` |
+| `where(f, 'in', [..])` | `terms` |
+| `where(f, 'has', v)` (an array field contains the value) | an array `eq`; the element type is taken from the value |
+| `where(f, 'contains', 'text')` and every other operator name | the name as given |
+| `where(f, 'exists')` (also `isnull`, `isnotnull`, `isempty`, `isnotempty`) | no value needed |
+| `where(tree)` | the tree as given; build one with `cond`, `and`, `or`, `not`, `nor` |
+
+- Every chained call returns a new query; the one it was called on does not change.
+- Several `where` calls are joined with "and". Mixing `where(tree)` with other `where` calls wraps everything in one more `and`, which uses up one level of the server's nesting limit.
+- A `Date` value is sent as fixed-width UTC text. No `dataType` is written unless you pass `{ type }` (`has` is the exception: it always says it is an array). For a date string in an array, say so: `where('days', 'has', '2026-12-18', { elementType: 'date' })`.
+- `tickets.query({ where, sort, limit })` sends a body you wrote yourself, with the server's key names.
+- **Passing the local check does not mean the server will accept the query.** The client refuses what is certainly wrong (a misspelt operator, a type name that does not exist, a malformed tree) and reports where, in `error.issues`. Limits and anything that depends on how a field is declared are the server's call. Example: a field declared as `datetime` compared with a bare date (`'2026-12-24'`) passes locally and gets a 400 from the server.
+
+### Sorting
+
+- `orderBy(field, 'asc' | 'desc', { type, nulls })`. A sort has no value to tell the type from, so a field that is not declared needs `{ type }`.
+- `type` takes the six filter names only: `string`, `numeric`, `date`, `boolean`, `object`, `array`. It is `numeric`, not `number`, and `date`, not `datetime`; the field-spec names are refused with a message that says which to use. The same goes for `where`'s `{ type }`. Sorting only makes sense for the four scalar types; the server refuses `object` and `array`.
+- `{ nulls: 'first' | 'last' }` says where documents without a value go. By default they sort as the largest value.
+
+### Counting
+
+- `await query.count()` resolves to `{ count, capped }`. `await query.list({ count: true })` puts the same numbers on the page under the server's names: `page.count` and `page.count_capped`. Same signal, two names.
+- The server counts up to 10,000. Beyond that `capped` is `true` (and `page.count_capped` appears, only then): show "10,000+", not "10000".
+- The server has no count-only request, so `count()` fetches one document and drops it. It ignores `orderBy()` and `limit()`, and `checkTypes()` has no effect on it.
+
+### Days and dates
+
+- `whereDay(field, '2026-12-18', 'Asia/Taipei')` matches one calendar day in a time zone: from that day's start (inclusive) to the next day's start (exclusive). Use it for a `datetime` field only.
+- For a `date` field compare the date strings directly: `where('due', '<=', '2026-12-31')`.
+
+### Type mismatches
+
+- A reply may carry `type_mismatch`: fields where some stored values do not have the type the query compares with, and are therefore never matched. The entries are returned as the server sent them.
+- `checkTypes()` asks the server to count them right now, for the first page.
+- `createFunda({ url, key, warnTypeMismatch: true })` prints one console warning per collection and field. It is off by default, and it is the only thing this package ever writes to the console.
+
+### `mine()`
+
+`mine()` (only the documents the signed-in member created) needs a member. A direct connection has none, so `mine()` and `mine: true` throw in this version.
+
+## Batches
+
+```js
+const result = await funda
+  .batch()
+  .update('items', 'A12', { inc: { stock: -3 } }, { ifVersion: 7 })
+  .add('orders', { item: 'A12', qty: 3 })
+  .commit();
+// result = { ok: true, results: [{ id: 'A12', version: 8 }, { id: '<new id>', version: 1 }] }
+```
+
+- All of the writes happen, or none does. `add`, `put`, `update` and `remove` take the collection name first; `put`, `update` and `remove` take `{ if, ifVersion }` (no `ifAbsent` in a batch, and `add` takes one document).
+- A batch can call `commit()` once. After that, whether it succeeded or failed, every method on it throws; start a new one with `funda.batch()`.
+- When one write fails, `commit()` throws a `FundaError` with that write's `code` and `message`, its position in `failedIndex`, and its `fields` on a 422. The HTTP `status` is the one that write would have had on its own (403, 404, 409, 412, 422, 501, ...), so it is not always 409.
+
+## Grouping and totals
+
+```js
+const result = await tickets
+  .where('status', '=', 'open')
+  .aggregate({ group_by: 'assignee', measures: { n: 'count', total: { sum: 'cost' } } });
+// result = { groups: [{ key: 'amy', values: { n: 3, total: 120.5 } }, { key: null, values: { n: 1, total: null } }] }
+```
+
+- `aggregate({ where?, mine?, group_by?, measures })` uses the server's parameter names and returns its reply, `{ groups: [{ key, values }] }`, as sent.
+- `measures` holds 1 to 10 measures you name yourself: `'count'`, or `{ sum | avg | min | max: 'field' }`.
+- `group_by` is a field path, or `{ field, bucket: 'day' | 'week' | 'month', tz }` for a date field (the `key` is then the first day of the bucket). Leave it out for one total.
+- Give the conditions either with `where()` on the query or as `where` in the parameters, not both. A query with `orderBy()`, `limit()` or `checkTypes()` cannot be aggregated.
+
+## Errors
+
+Errors from the server throw `FundaError`:
+
+| Field | Content |
+|---|---|
+| `code` | the server's error code, as sent; unknown codes are kept |
+| `status` | the HTTP status; `undefined` when there was no reply |
+| `message` | the server's message (may be empty) |
+| `path`, `reason` | for a refused filter: where it is wrong (`where.filters[1]...`) and why |
+| `fields` | on a 422, the server's `fields[]` as sent: `{ index?, path, code, message }` each |
+| `failedIndex` | in a failed batch, which write failed |
+| `retryAfter` | seconds from the `Retry-After` header; may be `undefined`, so have a default wait of your own |
+| `body` | the server's error body, as sent |
+
+- Two codes are made locally. `network`: the request got no reply. `bad_response`: there was a reply, but not the JSON this API sends. For both, on a direct connection, first check that the data host is reachable from outside: a host that is not open answers with a redirect to a sign-in page, which in a browser looks like a CORS failure. A redirect is never followed.
+- Calls refused locally throw `FundaUsageError`, and nothing is sent. `createFunda()`, `funda.collection()`, the chained query methods (`where`, `orderBy`, `limit`, ...) and the batch methods throw it synchronously; everything that returns a promise rejects with it. For a refused filter it carries `issues`, with paths written the way the server writes `path`.
+- Requests are never retried.
+- There is no built-in timeout. Every method that sends a request takes `{ signal }` as its last argument: pass `AbortSignal.timeout(5000)` for a timeout (it rejects with a `TimeoutError`) or your own `AbortController` (an `AbortError`). Those two are thrown as they are, not wrapped in `FundaError`.
+
+## Without a build step
+
+```html
+<script
+  src="https://<CDN>/@orelvo/funda-js@<exact version>/dist/funda.global.js"
+  integrity="sha384-<hash from the release notes of that version>"
+  crossorigin="anonymous"
+></script>
+<script>
+  const funda = Funda.createFunda({ url: 'https://funda.example', key: '<anon key>' });
+</script>
+```
+
+- Pin the exact version and copy the `integrity` value from the release notes of that version (it is also in `dist/integrity.json` inside the package). `<CDN>` stands for whichever CDN serves npm packages for you.
+- `dist/funda.global.js` is for a classic `<script>` tag only. It defines the global `Funda` and has no exports, so it cannot be imported as a module.
 
 ## Files in `dist/`
 
 - `index.js` / `index.cjs`: the package entry points, for `import` and `require`.
 - `funda.mjs`: the whole client as one ES module file.
-- `funda.global.js`: for a classic `<script>` tag only. It defines the global `Funda` (`Funda.createFunda(...)`) and has no exports, so it cannot be imported as a module; use `funda.mjs` or the package entry for that.
+- `funda.global.js`: the whole client for a `<script>` tag (see above).
+- `integrity.json`: the sha384 of the two single files.
 
 ## Development
 
@@ -46,7 +191,6 @@ pnpm check   # typecheck, test, build, check the bundles
 
 - Add a changeset with `pnpm changeset:add`. Never run `changeset version` or `changeset publish` locally.
 - GitHub Actions opens a "Version Packages" pull request. Merging it packs the package and waits for approval on the `npm-publish` environment before publishing.
-- The package stays `"private": true` until its first release is ready. Removing that flag is what opens it for publishing.
 
 ## Licence
 

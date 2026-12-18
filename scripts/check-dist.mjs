@@ -79,7 +79,7 @@ for (const name of [...types, ...scripts]) {
 }
 
 // 6. Each module build loads and exposes exactly the public names.
-const PUBLIC = ['FundaError', 'FundaUsageError', 'VERSION', 'createFunda'];
+const PUBLIC = ['FundaError', 'FundaUsageError', 'VERSION', 'and', 'cond', 'createFunda', 'nor', 'not', 'or'];
 const loaders = {
   'index.js': () => import(new URL('index.js', dist).href),
   [ESM_BUNDLE]: () => import(new URL(ESM_BUNDLE, dist).href),
