@@ -70,6 +70,53 @@ export interface FundaPage<T> {
   nextPage(options?: CallOptions): Promise<FundaPage<T> | null>;
 }
 
+/** The body of `POST /docs/v1/{collection}/aggregate`. Key names are the server's. */
+export interface AggregateParams {
+  where?: FundaFilterGroup;
+  mine?: boolean;
+  /** A field path, or a date field cut into day, week or month buckets in a time zone. Leave out for one total. */
+  group_by?: string | { field: string; bucket: 'day' | 'week' | 'month'; tz?: string };
+  /** 1 to 10 named measures: `'count'`, or one of sum / avg / min / max over a numeric field. */
+  measures: Record<string, 'count' | { sum: string } | { avg: string } | { min: string } | { max: string }>;
+}
+
+export interface AggregateResult {
+  /** Ordered by `key`; the group without a value has `key: null` and comes last. */
+  groups: Array<{ key: string | number | boolean | null; values: Record<string, number | null> }>;
+  [key: string]: unknown;
+}
+
+const AGGREGATE_KEYS = ['where', 'mine', 'group_by', 'measures'];
+const MEASURE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+
+/** Only the three things worth catching locally: how many, how they are named, and the shape of each. */
+function checkMeasures(measures: unknown): void {
+  const names = isObject(measures) ? Object.keys(measures) : [];
+  if (names.length < 1 || names.length > 10) {
+    throw new FundaUsageError('measures must be an object with 1 to 10 named measures.');
+  }
+  for (const name of names) {
+    if (!MEASURE_NAME.test(name)) {
+      throw new FundaUsageError(`"${name}" cannot be a measure name: use letters, digits and _, not starting with a digit, at most 63.`);
+    }
+    const value = (measures as Record<string, unknown>)[name];
+    if (value !== 'count' && !(isObject(value) && Object.keys(value).length === 1)) {
+      throw new FundaUsageError(`The measure "${name}" must be 'count' or an object with one key, such as { sum: 'field' }.`);
+    }
+  }
+}
+
+/** @internal Pure: assembles the body key by key from the query state and the parameters. Checks nothing. */
+export function buildAggregateBody(state: QueryState, params: AggregateParams): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  const where = mergeWhere(state.nodes) ?? params.where;
+  if (where !== undefined) body.where = where;
+  if (state.mine || params.mine === true) body.mine = true;
+  if (params.group_by !== undefined) body.group_by = params.group_by;
+  body.measures = params.measures;
+  return body;
+}
+
 const MINE_NEEDS_MEMBER = 'needs a signed-in member, and a direct connection (url and key) has none.';
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -243,6 +290,34 @@ export class Query<T = Record<string, unknown>> {
     const page = await send<T>(quiet, body, options?.signal);
     if (typeof page.count !== 'number') throw badResponse(200);
     return { count: page.count, capped: page.count_capped === true };
+  }
+
+  /**
+   * Groups and totals on the server. Uses this query's conditions (or `params.where`, not both).
+   * Not for a query with `orderBy()`, `limit()` or `checkTypes()`: the server refuses those keys here.
+   */
+  async aggregate(params: AggregateParams, options?: CallOptions): Promise<AggregateResult> {
+    const { state } = this;
+    const unusable = state.sort.length > 0 ? 'orderBy()' : state.limit !== undefined ? 'limit()' : state.checkTypes ? 'checkTypes()' : '';
+    if (unusable !== '') throw new FundaUsageError(`aggregate() cannot be used on a query with ${unusable}.`);
+    if (!isObject(params)) throw new FundaUsageError('aggregate() takes { measures, group_by?, where?, mine? }.');
+    for (const key of Object.keys(params)) {
+      // Refused rather than dropped: the server answers 400 for other keys, and dropping one silently is worse.
+      if (!AGGREGATE_KEYS.includes(key)) throw new FundaUsageError(`aggregate() does not take "${key}"; only ${AGGREGATE_KEYS.join(', ')}.`);
+    }
+    const { where, mine, group_by, measures } = params;
+    if (mine !== undefined && mine !== false) throw new FundaUsageError(`mine ${MINE_NEEDS_MEMBER}`);
+    if (where !== undefined && state.nodes.length > 0) {
+      throw new FundaUsageError('aggregate() got a where both from the query and from its parameters; give one.');
+    }
+    checkMeasures(measures);
+
+    const body = buildAggregateBody(state, { where, mine, group_by, measures });
+    if (body.where !== undefined) assertFilter(body.where, 'where');
+    const path = collectionPath(this.context.name) + '/aggregate';
+    const reply = await this.context.request({ method: 'POST', path, body, signal: options?.signal });
+    if (!isObject(reply) || !Array.isArray(reply.groups)) throw badResponse(200);
+    return reply as AggregateResult;
   }
 
   /** @internal */

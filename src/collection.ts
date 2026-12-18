@@ -1,4 +1,12 @@
-import { Query, sendRawQuery, type FundaPage, type QueryBody, type QueryContext } from './query';
+import {
+  Query,
+  sendRawQuery,
+  type AggregateParams,
+  type AggregateResult,
+  type FundaPage,
+  type QueryBody,
+  type QueryContext,
+} from './query';
 import type { RequestFn } from './request';
 import type { Comparison, CondOptions } from './tree';
 import { collectionPath, docPath } from './url';
@@ -129,6 +137,10 @@ export class Collection<T = Record<string, unknown>> {
   /** Sends a query body written by hand (`{ where, sort, limit, ... }`, the server's key names). */
   query(body: QueryBody, options?: CallOptions): Promise<FundaPage<T>> {
     return sendRawQuery<T>(this.context, body, options);
+  }
+
+  aggregate(params: AggregateParams, options?: CallOptions): Promise<AggregateResult> {
+    return this.start().aggregate(params, options);
   }
 
   /** Sends a body only when a condition was asked for. */

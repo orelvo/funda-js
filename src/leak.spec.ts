@@ -75,6 +75,7 @@ describe('the key never leaks', () => {
     () => tickets.where('status', '=', 'open').list({ count: true }),
     () => tickets.where('status', '=', 'open').count(),
     () => tickets.query({ where: { logic: 'and', filters: [{ field: 'a', operator: 'eq', value: 1 }] }, limit: 1 }),
+    () => tickets.where('status', '=', 'open').aggregate({ group_by: 'assignee', measures: { n: 'count' } }),
     () =>
       funda
         .batch()
