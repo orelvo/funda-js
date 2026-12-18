@@ -25,6 +25,8 @@ export function isBrowser(): boolean {
 }
 
 const NOT_YET = 'is not available in this version';
+/** After this many distinct collection and field pairs a client stops warning about new ones. */
+const WARNED_CAP = 1000;
 
 export function createFunda(options: FundaOptions): Funda {
   const given = (typeof options === 'object' && options !== null ? options : {}) as Record<string, unknown>;
@@ -55,13 +57,18 @@ export function createFunda(options: FundaOptions): Funda {
   }
   // Per client, not per module: two clients each warn once. The only place the package writes to the console.
   const warned = new Set<string>();
+  // The field names come from the server: they are printed as JSON strings (a newline cannot start a
+  // line of its own), cut to a sane length, and remembered only up to a fixed number.
+  const shown = (text: string): string => JSON.stringify(text.slice(0, 200));
   const onPage = (collection: string, page: Record<string, unknown>): void => {
     for (const entry of Array.isArray(page.type_mismatch) ? (page.type_mismatch as unknown[]) : []) {
       const field = typeof entry === 'object' && entry !== null ? (entry as { field?: unknown }).field : undefined;
-      if (typeof field !== 'string' || warned.has(collection + '\u0000' + field)) continue;
-      warned.add(collection + '\u0000' + field);
+      if (typeof field !== 'string') continue;
+      const key = collection + '\u0000' + field;
+      if (warned.has(key) || warned.size >= WARNED_CAP) continue;
+      warned.add(key);
       console.warn(
-        `funda-js: collection "${collection}", field "${field}": some stored values do not have the type this query compares with, so they are never matched (see type_mismatch in the reply).`,
+        `funda-js: collection ${shown(collection)}, field ${shown(field)}: some stored values do not have the type this query compares with, so they are never matched (see type_mismatch in the reply).`,
       );
     }
   };

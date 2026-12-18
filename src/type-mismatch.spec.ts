@@ -96,6 +96,30 @@ describe('checkTypes and the type mismatch warning', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
+  it('a field name from the server cannot forge a log line', async () => {
+    const forged = 'cost\nfunda-js: something that looks like its own log line\u001b[2K';
+    server.reply(page([{ field: forged, expected: 'number', count: 1 }, { field: 'x'.repeat(5000), expected: 'number' }]));
+    await connect(true).collection('tickets').list();
+    expect(warn).toHaveBeenCalledTimes(2);
+    const [first, second] = warn.mock.calls.map((args) => args.map(String).join(' '));
+    expect(first).not.toMatch(/[\n\r\u001b]/);
+    expect(first).toContain('cost\\nfunda-js');
+    expect(second!.length).toBeLessThan(600);
+  });
+
+  it('stops warning after 1000 distinct fields instead of growing without bound', async () => {
+    const fields = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) => ({ field: `f${from + i}`, expected: 'number', count: 1 }));
+    server.reply(page(fields(0, 600)), page(fields(600, 1500)), page(fields(0, 1500)));
+    const tickets = connect(true).collection('tickets');
+    await tickets.list();
+    expect(warn).toHaveBeenCalledTimes(600);
+    await tickets.list();
+    expect(warn).toHaveBeenCalledTimes(1000);
+    await tickets.list();
+    expect(warn).toHaveBeenCalledTimes(1000);
+  });
+
   it('malformed type_mismatch is ignored', async () => {
     const tickets = connect(true).collection('tickets');
     for (const malformed of ['x', [{}], [null], { field: 'cost' }, [{ field: 7 }]]) {
