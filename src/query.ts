@@ -1,3 +1,4 @@
+import { dayRange } from '@orelvo/data-transform';
 import { assertFilter, assertSort } from './check';
 import type { CallOptions, FundaDoc } from './collection';
 import { badResponse, FundaUsageError } from './errors';
@@ -154,6 +155,24 @@ export class Query<T = Record<string, unknown>> {
       throw new FundaUsageError('where() takes a field, a comparison and a value, or one condition or group.');
     }
     return this.with({ nodes: [...this.state.nodes, node] });
+  }
+
+  /**
+   * One calendar day in a time zone, for a `datetime` field: from that day's start (inclusive) to the
+   * next day's start (exclusive), both as UTC moments. A `date` field is compared with the date string instead.
+   */
+  whereDay(field: string, day: string, timeZone: string): Query<T> {
+    // Checked here, not left to dayRange: with an undefined time zone it would quietly use the machine's.
+    if (typeof day !== 'string' || day === '' || typeof timeZone !== 'string' || timeZone === '') {
+      throw new FundaUsageError('whereDay() takes a day as YYYY-MM-DD and an IANA time zone name.');
+    }
+    let range: { start: string; end: string };
+    try {
+      range = dayRange(day, timeZone);
+    } catch {
+      throw new FundaUsageError('whereDay() needs an existing day as YYYY-MM-DD and a known IANA time zone name.');
+    }
+    return this.where(field, '>=', range.start).where(field, '<', range.end);
   }
 
   /** `type` is needed when the field is not declared: a sort has no value to tell the type from. */

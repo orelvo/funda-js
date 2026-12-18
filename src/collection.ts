@@ -94,6 +94,10 @@ export class Collection<T = Record<string, unknown>> {
     return (this.start().where as (...given: unknown[]) => Query<T>).apply(this.start(), args);
   }
 
+  whereDay(field: string, day: string, timeZone: string): Query<T> {
+    return this.start().whereDay(field, day, timeZone);
+  }
+
   orderBy(
     field: string,
     direction?: 'asc' | 'desc',
