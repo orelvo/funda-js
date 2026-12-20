@@ -165,3 +165,17 @@ describe('query building', () => {
     expect(() => tickets.where(null as never)).toThrow(FundaUsageError);
   });
 });
+
+describe('date values against the local check (jsonb-query 0.5.0, default date mode)', () => {
+  it('lets a datetime with an offset through, as the server takes it', () => {
+    expect(() => tickets.where('at', '<=', '2026-12-31T16:00:00+08:00', { type: 'date' }).toCheckedBody()).not.toThrow();
+    expect(() => tickets.where('at', '>=', '2026-12-31', { type: 'date' }).toCheckedBody()).not.toThrow();
+    expect(() => tickets.where('at', '<', '2026-12-31T16:00:00.123456789Z', { type: 'date' }).toCheckedBody()).not.toThrow();
+  });
+
+  it('refuses a date that does not exist or a time with no zone, which the server refuses too', () => {
+    for (const value of ['2026-02-30', '2026-12-31T24:00:00Z', '2026-12-31T16:00:00', '2026-12-31 16:00:00+08:00']) {
+      expect(() => tickets.where('at', '<=', value, { type: 'date' }).toCheckedBody(), value).toThrow(FundaUsageError);
+    }
+  });
+});
