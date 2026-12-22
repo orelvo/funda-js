@@ -12,11 +12,11 @@ importers:
         specifier: ^3.2.0
         version: 3.2.0
       '@orelvo/data-transform':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.0
+        version: 0.3.0
       '@orelvo/jsonb-query':
-        specifier: 0.4.0
-        version: 0.4.0
+        specifier: 0.5.0
+        version: 0.5.0
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
@@ -319,11 +319,11 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
 
-  '@orelvo/data-transform@0.2.0':
-    resolution: {integrity: sha512-Yz+N/dyia0LqRD0OZY9XBz41PGt4OqDWFwLs8b8sMDRj3kRvuPZOWLLlnC5HbIHKPRpsmldDMdPlS1uIr0hZNQ==}
+  '@orelvo/data-transform@0.3.0':
+    resolution: {integrity: sha512-2IYQ88Yi8jDI/0XLPQIcON932+aETKrXChb3lrpPPmTiv75Em3bskGmUc2uZFdbLMw6xXeI3aPOsPASUC2C9sQ==}
 
-  '@orelvo/jsonb-query@0.4.0':
-    resolution: {integrity: sha512-H/KxSswKAhMHcOwv4ykLvGIPVMG7l9Ju5WBUN9GtHZn/AI56YhOujRkxE7xYYmC/SVos9oAJ//RbVg/FCJ+ZmA==}
+  '@orelvo/jsonb-query@0.5.0':
+    resolution: {integrity: sha512-Pdmzk757R3wjJQM8/rbpmi+2zwcpOpl0kM+sKMRiNQ1UuRmC8z0uJKNabgynjwEbHoS/7amWB++VP2GcHoq4DA==}
 
   '@oxc-project/types@0.101.0':
     resolution: {integrity: sha512-nuFhqlUzJX+gVIPPfuE6xurd4lST3mdcWOhyK/rZO0B9XWMKm79SuszIQEnSMmmDhq1DC8WWVYGVd+6F93o1gQ==}
@@ -1355,9 +1355,9 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@orelvo/data-transform@0.2.0': {}
+  '@orelvo/data-transform@0.3.0': {}
 
-  '@orelvo/jsonb-query@0.4.0': {}
+  '@orelvo/jsonb-query@0.5.0': {}
 
   '@oxc-project/types@0.101.0': {}
 

@@ -42,11 +42,8 @@ if (missing.length === 0) {
   }
 
   // 4. The module bundle imports nothing.
-  // The patterns are deliberately crude. One error message inside the inlined @orelvo/data-transform
-  // (dayRange: `"to" (...) is before "from" (...)`) reads like an import to the first of them; that exact
-  // text, and nothing else, is taken out before matching. A string of our own that trips a pattern gets reworded.
-  const NOT_AN_IMPORT = ['is before "from" ('];
-  const esm = NOT_AN_IMPORT.reduce((code, text) => code.split(text).join(''), read(ESM_BUNDLE));
+  // The patterns are deliberately crude: a string of our own that trips one gets reworded, never allowed.
+  const esm = read(ESM_BUNDLE);
   for (const pattern of [/\bfrom\s*["']/, /\bimport\s*["'(]/, /\brequire\s*\(/]) {
     if (pattern.test(esm)) fail(4, `dist/${ESM_BUNDLE} matches ${pattern}`);
   }
