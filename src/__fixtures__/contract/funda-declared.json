@@ -1,0 +1,427 @@
+{
+ "description": "Funda only: conditions resolved against declared field types (spec 4.3 \"where the type comes from\"). `fields` is the collection declaration; engines without declarations skip this file.",
+ "requires": {
+  "funda": true
+ },
+ "fields": [
+  {
+   "path": "cost",
+   "type": "number"
+  },
+  {
+   "path": "at",
+   "type": "datetime"
+  },
+  {
+   "path": "day",
+   "type": "date"
+  },
+  {
+   "path": "status",
+   "type": "string"
+  },
+  {
+   "path": "ok",
+   "type": "boolean"
+  },
+  {
+   "path": "tags",
+   "type": "array"
+  },
+  {
+   "path": "free",
+   "type": "any"
+  }
+ ],
+ "docs": [
+  {
+   "id": 1,
+   "data": {
+    "cost": 30,
+    "at": "2026-12-31T16:00:00.000Z",
+    "day": "2026-12-31",
+    "status": "open",
+    "ok": true,
+    "tags": [
+     "a"
+    ],
+    "free": 5
+   }
+  },
+  {
+   "id": 2,
+   "data": {
+    "cost": 5.5,
+    "at": "2026-12-31T08:00:00.000Z",
+    "day": "2026-01-01",
+    "status": "done",
+    "ok": false,
+    "tags": [],
+    "free": "5"
+   }
+  },
+  {
+   "id": 3,
+   "data": {
+    "cost": null,
+    "free": true
+   }
+  },
+  {
+   "id": 4,
+   "data": {}
+  }
+ ],
+ "cases": [
+  {
+   "name": "declared number: no dataType needed",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "cost",
+      "operator": "gt",
+      "value": 10
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "declared number: range",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "cost",
+      "operator": "range",
+      "value": [
+       5,
+       30
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "declared datetime: an offset in the query value is normalised to UTC",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "at",
+      "operator": "lte",
+      "value": "2026-12-31T16:00:00+08:00"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "declared datetime: seconds precision is widened",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "at",
+      "operator": "eq",
+      "value": "2026-12-31T16:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "declared date",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "day",
+      "operator": "lt",
+      "value": "2026-06-01"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "declared string eq",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "status",
+      "operator": "eq",
+      "value": "open"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "declared boolean",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "ok",
+      "operator": "neq",
+      "value": true
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  {
+   "name": "declared array: element type from the value",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "tags",
+      "operator": "eq",
+      "value": "a"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "declared array isempty",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "tags",
+      "operator": "isempty"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "type any behaves as undeclared: number",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "free",
+      "operator": "eq",
+      "value": 5
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "type any behaves as undeclared: string",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "free",
+      "operator": "eq",
+      "value": "5"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "explicit dataType that agrees with the declaration",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "cost",
+      "dataType": "numeric",
+      "operator": "lte",
+      "value": 5.5
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "undeclared field: type from the value",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "nowhere",
+      "operator": "neq",
+      "value": "x"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  {
+   "name": "declared number given the string \"30\"",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "cost",
+      "operator": "eq",
+      "value": "30"
+     }
+    ]
+   },
+   "expect": {
+    "error": "type_mismatch",
+    "path": "filters[0].value"
+   }
+  },
+  {
+   "name": "explicit dataType that disagrees with the declaration",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "cost",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "x"
+     }
+    ]
+   },
+   "expect": {
+    "error": "type_mismatch",
+    "path": "filters[0].dataType"
+   }
+  },
+  {
+   "name": "field-spec type name instead of the wire name",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "cost",
+      "dataType": "number",
+      "operator": "eq",
+      "value": 1
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid",
+    "path": "filters[0].dataType"
+   }
+  },
+  {
+   "name": "declared datetime given a plain date",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "at",
+      "operator": "lte",
+      "value": "2026-12-31"
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid",
+    "path": "filters[0].value"
+   }
+  },
+  {
+   "name": "declared date given a datetime",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "day",
+      "operator": "eq",
+      "value": "2026-12-31T00:00:00.000Z"
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid",
+    "path": "filters[0].value"
+   }
+  },
+  {
+   "name": "declared array: terms with mixed element types",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "tags",
+      "operator": "terms",
+      "value": [
+       "a",
+       1
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "error": "type_mismatch",
+    "path": "filters[0].value[1]"
+   }
+  }
+ ]
+}
