@@ -1,0 +1,1269 @@
+{
+ "description": "Trees Funda refuses, with the shared error category. Several are accepted by jsonb-query today (it has no limits and ignores unknown keys): mark those with \"by\" when running there.",
+ "docs": [],
+ "cases": [
+  {
+   "name": "unknown logic",
+   "query": {
+    "logic": "OR",
+    "filters": []
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "logic key in wrong case",
+   "query": {
+    "Logic": "and",
+    "filters": []
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "mongo style",
+   "query": {
+    "$or": []
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "unknown operator",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "regex",
+      "value": "a"
+     }
+    ]
+   },
+   "expect": {
+    "error": "unsupported"
+   }
+  },
+  {
+   "name": "date array has no containsall",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "f",
+      "dataType": "array",
+      "operator": "containsall",
+      "value": [
+       "2026-01-01"
+      ],
+      "elementType": "date"
+     }
+    ]
+   },
+   "expect": {
+    "error": "unsupported"
+   }
+  },
+  {
+   "name": "value type does not fit dataType",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": "30"
+     }
+    ]
+   },
+   "expect": {
+    "error": "type_mismatch"
+   }
+  },
+  {
+   "name": "null value",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": null
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "empty terms",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "terms",
+      "value": []
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "range needs exactly two values",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "range",
+      "value": [
+       1
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "empty match string",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "contains",
+      "value": ""
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "elemmatch without conditions",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "items",
+      "dataType": "array",
+      "operator": "elemmatch",
+      "elementType": "object",
+      "filters": {
+       "logic": "and",
+       "filters": []
+      }
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "elemmatch with only empty groups inside",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "items",
+      "dataType": "array",
+      "operator": "elemmatch",
+      "elementType": "object",
+      "filters": {
+       "logic": "and",
+       "filters": [
+        {
+         "logic": "and",
+         "filters": []
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "object value must be an object",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "contains",
+      "value": "{\"a\":1}"
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "empty field",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "a"
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "unknown key on a condition",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "a",
+      "id": "x1"
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "six levels deep",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "logic": "and",
+      "filters": [
+       {
+        "logic": "and",
+        "filters": [
+         {
+          "logic": "and",
+          "filters": [
+           {
+            "logic": "and",
+            "filters": [
+             {
+              "logic": "and",
+              "filters": []
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "error": "too_large"
+   }
+  },
+  {
+   "name": "fifty-one conditions",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "0"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "1"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "2"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "3"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "4"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "5"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "6"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "7"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "8"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "9"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "10"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "11"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "12"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "13"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "14"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "15"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "16"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "17"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "18"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "19"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "20"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "21"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "22"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "23"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "24"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "25"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "26"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "27"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "28"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "29"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "30"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "31"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "32"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "33"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "34"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "35"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "36"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "37"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "38"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "39"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "40"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "41"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "42"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "43"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "44"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "45"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "46"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "47"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "48"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "49"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "50"
+     }
+    ]
+   },
+   "expect": {
+    "error": "too_large"
+   }
+  },
+  {
+   "name": "a hundred and one nodes",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     },
+     {
+      "logic": "and",
+      "filters": []
+     }
+    ]
+   },
+   "expect": {
+    "error": "too_large"
+   }
+  },
+  {
+   "name": "a hundred and one terms",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "terms",
+      "value": [
+       "0",
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8",
+       "9",
+       "10",
+       "11",
+       "12",
+       "13",
+       "14",
+       "15",
+       "16",
+       "17",
+       "18",
+       "19",
+       "20",
+       "21",
+       "22",
+       "23",
+       "24",
+       "25",
+       "26",
+       "27",
+       "28",
+       "29",
+       "30",
+       "31",
+       "32",
+       "33",
+       "34",
+       "35",
+       "36",
+       "37",
+       "38",
+       "39",
+       "40",
+       "41",
+       "42",
+       "43",
+       "44",
+       "45",
+       "46",
+       "47",
+       "48",
+       "49",
+       "50",
+       "51",
+       "52",
+       "53",
+       "54",
+       "55",
+       "56",
+       "57",
+       "58",
+       "59",
+       "60",
+       "61",
+       "62",
+       "63",
+       "64",
+       "65",
+       "66",
+       "67",
+       "68",
+       "69",
+       "70",
+       "71",
+       "72",
+       "73",
+       "74",
+       "75",
+       "76",
+       "77",
+       "78",
+       "79",
+       "80",
+       "81",
+       "82",
+       "83",
+       "84",
+       "85",
+       "86",
+       "87",
+       "88",
+       "89",
+       "90",
+       "91",
+       "92",
+       "93",
+       "94",
+       "95",
+       "96",
+       "97",
+       "98",
+       "99",
+       "100"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "error": "too_large"
+   }
+  },
+  {
+   "name": "string of 1001 characters",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   },
+   "expect": {
+    "error": "too_large"
+   }
+  },
+  {
+   "name": "five path segments",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "a.b.c.d.e",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "x"
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "path with a quote",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "a'b",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "x"
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "NUL in a value",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "a\u0000b"
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "date terms mixing a date and a datetime",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "d",
+      "dataType": "date",
+      "operator": "terms",
+      "value": [
+       "2026-01-01",
+       "2026-01-02T00:00:00.000Z"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "date range mixing a date and a datetime",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "d",
+      "dataType": "date",
+      "operator": "range",
+      "value": [
+       "2026-01-01",
+       "2026-01-31T00:00:00.000Z"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "error": "invalid"
+   }
+  },
+  {
+   "name": "a number written with 257 characters (one significant digit)",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001e251
+     }
+    ]
+   },
+   "expect": {
+    "error": "too_large"
+   }
+  }
+ ]
+}

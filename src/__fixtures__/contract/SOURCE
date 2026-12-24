@@ -1,0 +1,5 @@
+Byte-for-byte copies from Funda's internal notes. Do not reformat or edit them here.
+commit 29248b06933225ee834e8b6f511f278e0da7332b
+sha256:
+0369174fa1cc90a3f1bdebde0e40f5ef2456460ab8f0319e18c662528aad6f0e  funda-errors.json
+768ca3abfde4937b9c98608d1461bec76c28e7bd7e9e592f75f2ac2c3c57d533  funda-declared.json
