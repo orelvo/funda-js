@@ -20,7 +20,7 @@ export interface FundaFilterGroup {
 }
 
 export interface WriteOptions extends CallOptions {
-  /** Write only if the stored document meets this condition. Needs server support (501 `not_implemented` until then). */
+  /** Write only if the stored document meets this condition. If it does not, nothing is written: 409 `condition_failed`. */
   if?: FundaCondition | FundaFilterGroup;
   /** Write only if the stored document is at this version. */
   ifVersion?: number | bigint;

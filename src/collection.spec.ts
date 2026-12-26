@@ -363,16 +363,16 @@ describe('collection', () => {
       expect(errors[1]?.message).toContain('if_version');
     });
 
-    it('if works when the server supports it', async () => {
+    it('put, update and remove with if resolve like any write', async () => {
       server.reply({ status: 200, json: doc() }, { status: 200, json: doc() }, { status: 204 });
       expect(await tickets.put('t1', { title: 'x' }, { if: open })).toEqual(doc());
       expect(await tickets.update('t1', { set: { a: 1 } }, { if: open })).toEqual(doc());
       expect(await tickets.remove('t1', { if: open })).toBeUndefined();
     });
 
-    it('if surfaces 501 as not_implemented', async () => {
-      const notYet = { status: 501, json: { code: 'not_implemented', message: 'if is not available yet' } };
-      server.reply(notYet, notYet, notYet);
+    it('a 501 reply to a write with if surfaces as not_implemented', async () => {
+      const refused = { status: 501, json: { code: 'not_implemented', message: 'm' } };
+      server.reply(refused, refused, refused);
       const calls = [
         () => tickets.put('t1', { title: 'x' }, { if: open }),
         () => tickets.update('t1', { set: { a: 1 } }, { if: open }),

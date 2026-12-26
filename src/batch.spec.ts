@@ -125,7 +125,7 @@ describe('batch', () => {
       expect((error as FundaError).fields).toEqual(fields);
     });
 
-    it('if in a batch surfaces 501', async () => {
+    it('a 501 reply to a batch with if surfaces as not_implemented', async () => {
       const build = () => funda.batch().update('items', 'A12', { inc: { stock: -3 } }, { if: cond('stock', '>=', 3) });
       server.reply({ status: 501, json: { ok: false, failed: { index: 0, code: 'not_implemented', message: 'm' } } });
       const error = await rejection(build().commit());
