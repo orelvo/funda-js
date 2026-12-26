@@ -55,7 +55,7 @@ await tickets.put('fixed-id', { title: 'first' }, { ifAbsent: true });        //
 await tickets.update(id, { inc: { stock: -3 } }, { if: cond('stock', '>=', 3) });
 ```
 
-- The version condition (`ifVersion`) and `ifAbsent` work today. The `if` condition needs server support: until the server has it, the server answers 501 and the call throws a `FundaError` whose `code` is `not_implemented`.
+- A condition that does not hold throws a `FundaError` and nothing is written: `version_conflict` (409) for `ifVersion`, `condition_failed` (409) for `if`, `exists` (412) for `ifAbsent`.
 - `ifAbsent` cannot be combined with `if` or `ifVersion`. An option the client does not know (a misspelt `ifVerson`, say) is refused instead of being ignored.
 - A document cannot have a top-level `if` or `if_version` key (the server reads them as the write condition), and `update` cannot set, unset or increment a path that starts with either name. Deeper down they are fine.
 
@@ -121,7 +121,7 @@ const result = await funda
 
 - All of the writes happen, or none does. `add`, `put`, `update` and `remove` take the collection name first; `put`, `update` and `remove` take `{ if, ifVersion }` (no `ifAbsent` in a batch, and `add` takes one document).
 - A batch can call `commit()` once. After that, whether it succeeded or failed, every method on it throws; start a new one with `funda.batch()`.
-- When one write fails, `commit()` throws a `FundaError` with that write's `code` and `message`, its position in `failedIndex`, and its `fields` on a 422. The HTTP `status` is the one that write would have had on its own (403, 404, 409, 412, 422, 501, ...), so it is not always 409.
+- When one write fails, `commit()` throws a `FundaError` with that write's `code` and `message`, its position in `failedIndex`, and its `fields` on a 422. The HTTP `status` is the one that write would have had on its own (403, 404, 409, 412, 422, ...), so it is not always 409.
 
 ## Grouping and totals
 
@@ -154,7 +154,22 @@ Errors from the server throw `FundaError`:
 
 - Two codes are made locally. `network`: the request got no reply. `bad_response`: there was a reply, but not the JSON this API sends. For both, on a direct connection, first check that the data host is reachable from outside: a host that is not open answers with a redirect to a sign-in page, which in a browser looks like a CORS failure. A redirect is never followed.
 - Calls refused locally throw `FundaUsageError`, and nothing is sent. Where a message or an `issues[].path` repeats text you passed (an unknown key, an option name), a run of 16 or more characters is cut to its first 12 and `…`, so a key pasted in the wrong place is not printed back whole. `createFunda()`, `funda.collection()`, the chained query methods (`where`, `orderBy`, `limit`, ...) and the batch methods throw it synchronously; everything that returns a promise rejects with it. For a refused filter it carries `issues`, with paths written the way the server writes `path`.
-- Requests are never retried.
+- The codes you are most likely to handle:
+
+| `code` | `status` | Meaning |
+|---|---|---|
+| `not_found` | 404 | no such document |
+| `version_conflict` | 409 | the document is no longer at your `ifVersion`; read it again and decide |
+| `condition_failed` | 409 | your `if` condition does not hold |
+| `exists` | 412 | `ifAbsent`, and the document is there |
+| `retry` | 409 | too much contention; **nothing was written**, so the same request can be sent again |
+
+### Retries
+
+- On a 409 `retry` the client sends the same request again by itself, up to 3 times (4 attempts in all). This holds for every request, a whole batch included.
+- Before each retry it waits a random 100–200 ms, then 200–400 ms, then 400–800 ms. When the reply has a readable `Retry-After`, it waits that many seconds (plus up to 100 ms) instead; if that is more than 10 seconds it does not wait, and you get the error with its `retryAfter`.
+- After the last attempt the `FundaError` is thrown as the server sent it. Your `signal` covers the waits too.
+- Nothing else is retried: not `version_conflict` (the same request would fail again), not another status or code, and not `network`, after which the write may or may not have happened.
 - There is no built-in timeout. Every method that sends a request takes `{ signal }` as its last argument: pass `AbortSignal.timeout(5000)` for a timeout (it rejects with a `TimeoutError`) or your own `AbortController` (an `AbortError`). Those two are thrown as they are, not wrapped in `FundaError`.
 
 ## Without a build step

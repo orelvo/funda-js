@@ -154,7 +154,8 @@ describe('batch', () => {
       server.reply(
         { status: 400, json: { code: 'invalid_request', message: 'm', path: 'ops[1].if.filters[0]', reason: 'invalid' } },
         { status: 403, json: { code: 'forbidden', message: '' } },
-        { status: 409, json: { code: 'retry', message: '' } },
+        // the client sends a 409 retry four times before it gives up
+        ...Array.from({ length: 4 }, () => ({ status: 409, json: { code: 'retry', message: '' } })),
       );
       const commit = () => rejection(funda.batch().add('orders', { a: 1 }).commit());
       const invalid = (await commit()) as FundaError;
