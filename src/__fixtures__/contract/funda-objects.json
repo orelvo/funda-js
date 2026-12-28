@@ -1,0 +1,376 @@
+{
+ "description": "Object conditions. A value that is not an object never satisfies haskey or contains.",
+ "docs": [
+  {
+   "id": 1,
+   "data": {
+    "m": {
+     "a": 1,
+     "b": 2
+    }
+   }
+  },
+  {
+   "id": 2,
+   "data": {
+    "m": {
+     "b": 2,
+     "a": 1.0
+    }
+   }
+  },
+  {
+   "id": 3,
+   "data": {
+    "m": {
+     "a": 1
+    }
+   }
+  },
+  {
+   "id": 4,
+   "data": {
+    "m": {}
+   }
+  },
+  {
+   "id": 5,
+   "data": {
+    "m": null
+   }
+  },
+  {
+   "id": 6,
+   "data": {}
+  },
+  {
+   "id": 7,
+   "data": {
+    "m": [
+     "a"
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "data": {
+    "m": "a"
+   }
+  },
+  {
+   "id": 9,
+   "data": {
+    "m": {
+     "a": {
+      "x": [
+       1,
+       2
+      ]
+     },
+     "b": null
+    }
+   }
+  }
+ ],
+ "cases": [
+  {
+   "name": "object eq ignores key order and number spelling",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "eq",
+      "value": {
+       "a": 1,
+       "b": 2
+      }
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "object eq is exact",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "eq",
+      "value": {
+       "a": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     3
+    ]
+   }
+  },
+  {
+   "name": "object eq empty object",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "eq",
+      "value": {}
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     4
+    ]
+   }
+  },
+  {
+   "name": "object neq includes missing, null and non-objects",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "neq",
+      "value": {
+       "a": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ]
+   }
+  },
+  {
+   "name": "object contains",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "contains",
+      "value": {
+       "a": 1
+      }
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  {
+   "name": "object contains empty object: every object",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "contains",
+      "value": {}
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     9
+    ]
+   }
+  },
+  {
+   "name": "object contains nested array subset",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "contains",
+      "value": {
+       "a": {
+        "x": [
+         2
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     9
+    ]
+   }
+  },
+  {
+   "name": "haskey",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "haskey",
+      "value": "a"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     9
+    ]
+   }
+  },
+  {
+   "name": "haskey is false for a string array and an equal string",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "haskey",
+      "value": "a"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     9
+    ]
+   },
+   "note": "docs 7 and 8 must not match"
+  },
+  {
+   "name": "haskey finds a key whose value is null",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "haskey",
+      "value": "b"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     9
+    ]
+   }
+  },
+  {
+   "name": "hasanykey",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "hasanykey",
+      "value": [
+       "b",
+       "zz"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     9
+    ]
+   }
+  },
+  {
+   "name": "hasallkeys",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "hasallkeys",
+      "value": [
+       "a",
+       "b"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     9
+    ]
+   }
+  },
+  {
+   "name": "not(haskey) includes non-objects",
+   "query": {
+    "logic": "not",
+    "filters": [
+     {
+      "field": "m",
+      "dataType": "object",
+      "operator": "haskey",
+      "value": "a"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     4,
+     5,
+     6,
+     7,
+     8
+    ]
+   }
+  }
+ ]
+}

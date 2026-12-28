@@ -1,0 +1,1015 @@
+{
+ "description": "Scalar comparisons: strings, numbers, booleans, nested paths. Funda spec 4.3.",
+ "docs": [
+  {
+   "id": 1,
+   "data": {
+    "s": "Open",
+    "n": 1,
+    "b": true
+   }
+  },
+  {
+   "id": 2,
+   "data": {
+    "s": "open",
+    "n": 1.0,
+    "b": false
+   }
+  },
+  {
+   "id": 3,
+   "data": {
+    "s": "OPEN ",
+    "n": -0.0
+   }
+  },
+  {
+   "id": 4,
+   "data": {
+    "s": "",
+    "n": 0
+   }
+  },
+  {
+   "id": 5,
+   "data": {
+    "s": "印表機壞了",
+    "n": 12345678901234567890
+   }
+  },
+  {
+   "id": 6,
+   "data": {
+    "s": "100%_done\\",
+    "n": 0.1
+   }
+  },
+  {
+   "id": 7,
+   "data": {
+    "s": "Ａ全形",
+    "n": "30"
+   }
+  },
+  {
+   "id": 8,
+   "data": {
+    "s": "straße",
+    "n": 30
+   }
+  },
+  {
+   "id": 9,
+   "data": {
+    "s": 30,
+    "n": "abc"
+   }
+  },
+  {
+   "id": 10,
+   "data": {
+    "s": null,
+    "n": null,
+    "b": null
+   }
+  },
+  {
+   "id": 11,
+   "data": {}
+  },
+  {
+   "id": 12,
+   "data": {
+    "s": [
+     "open"
+    ],
+    "n": [
+     1
+    ],
+    "b": "true"
+   }
+  },
+  {
+   "id": 13,
+   "data": {
+    "s": {
+     "x": 1
+    },
+    "n": true,
+    "b": 1
+   }
+  },
+  {
+   "id": 14,
+   "data": {
+    "a": {
+     "b": {
+      "c": {
+       "d": "deep"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": 15,
+   "data": {
+    "a": "not-an-object"
+   }
+  },
+  {
+   "id": 16,
+   "data": {
+    "a": {
+     "b": null
+    }
+   }
+  }
+ ],
+ "cases": [
+  {
+   "name": "string eq is case and whitespace sensitive",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "string eq does not match an array holding the value",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   },
+   "note": "doc 12 has s: [\"open\"]"
+  },
+  {
+   "name": "string eq never matches a number",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "30"
+     }
+    ]
+   },
+   "expect": {
+    "ids": []
+   }
+  },
+  {
+   "name": "empty string is a value",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "eq",
+      "value": ""
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     4
+    ]
+   }
+  },
+  {
+   "name": "ieq folds case one-to-one",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "ieq",
+      "value": "OPEN"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "ieq does not fold full-width to ASCII",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "istartswith",
+      "value": "a全"
+     }
+    ]
+   },
+   "expect": {
+    "ids": []
+   }
+  },
+  {
+   "name": "icontains with sharp s stays one-to-one",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "icontains",
+      "value": "STRASSE"
+     }
+    ]
+   },
+   "expect": {
+    "ids": []
+   }
+  },
+  {
+   "name": "icontains sharp s matches itself",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "icontains",
+      "value": "Straße"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     8
+    ]
+   }
+  },
+  {
+   "name": "contains CJK",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "contains",
+      "value": "表機"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     5
+    ]
+   }
+  },
+  {
+   "name": "contains one CJK character",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "contains",
+      "value": "壞"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     5
+    ]
+   }
+  },
+  {
+   "name": "percent is literal",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "contains",
+      "value": "%"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     6
+    ]
+   }
+  },
+  {
+   "name": "underscore is literal",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "contains",
+      "value": "0%_d"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     6
+    ]
+   }
+  },
+  {
+   "name": "backslash is literal",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "endswith",
+      "value": "\\"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     6
+    ]
+   }
+  },
+  {
+   "name": "startswith",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "startswith",
+      "value": "Op"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "endswith trailing space",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "endswith",
+      "value": " "
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     3
+    ]
+   }
+  },
+  {
+   "name": "string terms",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "terms",
+      "value": [
+       "open",
+       "Open",
+       "x"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "string neq includes missing, null and other types",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "neq",
+      "value": "open"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ]
+   }
+  },
+  {
+   "name": "ineq includes missing, null and other types",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "ineq",
+      "value": "open"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ]
+   }
+  },
+  {
+   "name": "numeric eq: 1 equals 1.0",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 1
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "numeric eq: zero equals negative zero",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 0
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     3,
+     4
+    ]
+   }
+  },
+  {
+   "name": "numeric eq 30 ignores the string \"30\"",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 30
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     8
+    ]
+   }
+  },
+  {
+   "name": "numeric gt ignores strings, booleans, arrays",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "gt",
+      "value": 0.5
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     5,
+     8
+    ]
+   }
+  },
+  {
+   "name": "numeric lt",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "lt",
+      "value": 1
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     3,
+     4,
+     6
+    ]
+   }
+  },
+  {
+   "name": "numeric range is inclusive",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "range",
+      "value": [
+       0.1,
+       1
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     6
+    ]
+   }
+  },
+  {
+   "name": "big integer keeps precision",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 12345678901234567890
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     5
+    ]
+   },
+   "skip": {
+    "data-filter": "integer beyond 2^53 cannot be read exactly in JavaScript",
+    "funda-js": "same; funda-js must refuse the plain number and take a BigInt"
+   }
+  },
+  {
+   "name": "big integer off by one does not match",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 12345678901234567891
+     }
+    ]
+   },
+   "expect": {
+    "ids": []
+   },
+   "skip": {
+    "data-filter": "integer beyond 2^53 cannot be read exactly in JavaScript",
+    "funda-js": "same; funda-js must refuse the plain number and take a BigInt"
+   }
+  },
+  {
+   "name": "numeric terms",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "terms",
+      "value": [
+       30,
+       0.1
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     6,
+     8
+    ]
+   }
+  },
+  {
+   "name": "numeric neq includes missing and mistyped",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "neq",
+      "value": 1
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ]
+   }
+  },
+  {
+   "name": "not(gt) includes missing and mistyped",
+   "query": {
+    "logic": "not",
+    "filters": [
+     {
+      "field": "n",
+      "dataType": "numeric",
+      "operator": "gt",
+      "value": 0
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     3,
+     4,
+     7,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ]
+   }
+  },
+  {
+   "name": "boolean eq true ignores \"true\" and 1",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "b",
+      "dataType": "boolean",
+      "operator": "eq",
+      "value": true
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "boolean neq true",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "b",
+      "dataType": "boolean",
+      "operator": "neq",
+      "value": true
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ]
+   }
+  },
+  {
+   "name": "isnull: missing or null",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "isnull"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     10,
+     11,
+     14,
+     15,
+     16
+    ]
+   }
+  },
+  {
+   "name": "isnotnull",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "isnotnull"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     12,
+     13
+    ]
+   }
+  },
+  {
+   "name": "exists: present even when null",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "exists"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     12,
+     13
+    ]
+   }
+  },
+  {
+   "name": "explicit null = exists and isnull",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "exists"
+     },
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "isnull"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     10
+    ]
+   }
+  },
+  {
+   "name": "key absent = not(exists)",
+   "query": {
+    "logic": "not",
+    "filters": [
+     {
+      "field": "s",
+      "dataType": "string",
+      "operator": "exists"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     11,
+     14,
+     15,
+     16
+    ]
+   }
+  },
+  {
+   "name": "nested path, four segments",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "a.b.c.d",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "deep"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     14
+    ]
+   }
+  },
+  {
+   "name": "nested path through a non-object is missing",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "a.b",
+      "dataType": "string",
+      "operator": "isnull"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     15,
+     16
+    ]
+   }
+  },
+  {
+   "name": "nested path through a non-object: neq holds",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "a.b.c.d",
+      "dataType": "string",
+      "operator": "neq",
+      "value": "deep"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     15,
+     16
+    ]
+   }
+  }
+ ]
+}

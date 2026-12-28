@@ -1,0 +1,211 @@
+{
+ "description": "Dates on fields without a sort index: a string of the same length as the query value (10 or 24) compares bytewise; anything else does not match. funda only: jsonb-query casts instead.",
+ "docs": [
+  {
+   "id": 1,
+   "data": {
+    "d": "2026-12-31",
+    "t": "2026-12-31T16:00:00.000Z"
+   }
+  },
+  {
+   "id": 2,
+   "data": {
+    "d": "2026-01-01",
+    "t": "2026-12-30T23:59:59.999Z"
+   }
+  },
+  {
+   "id": 3,
+   "data": {
+    "d": "2026-12-31T08:00:00.000Z",
+    "t": "2026-12-31"
+   }
+  },
+  {
+   "id": 4,
+   "data": {
+    "d": "apple",
+    "t": "2026-12-31T10:00:00+08:00"
+   }
+  },
+  {
+   "id": 5,
+   "data": {
+    "d": 20261231,
+    "t": null
+   }
+  },
+  {
+   "id": 6,
+   "data": {}
+  }
+ ],
+ "cases": [
+  {
+   "name": "date lte",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "d",
+      "dataType": "date",
+      "operator": "lte",
+      "value": "2026-12-31"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "date gt ignores words, numbers and datetimes",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "d",
+      "dataType": "date",
+      "operator": "gt",
+      "value": "2026-01-01"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "date range",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "d",
+      "dataType": "date",
+      "operator": "range",
+      "value": [
+       "2026-01-01",
+       "2026-06-30"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "datetime lt",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "t",
+      "dataType": "date",
+      "operator": "lt",
+      "value": "2026-12-31T16:00:00.000Z"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "datetime eq",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "t",
+      "dataType": "date",
+      "operator": "eq",
+      "value": "2026-12-31T16:00:00.000Z"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "datetime ignores an offset spelling and a plain date",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "t",
+      "dataType": "date",
+      "operator": "gte",
+      "value": "2026-01-01T00:00:00.000Z"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "date neq includes everything else",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "d",
+      "dataType": "date",
+      "operator": "neq",
+      "value": "2026-12-31"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "name": "not(date gt)",
+   "query": {
+    "logic": "not",
+    "filters": [
+     {
+      "field": "d",
+      "dataType": "date",
+      "operator": "gt",
+      "value": "2026-01-01"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  }
+ ]
+}
