@@ -3,35 +3,67 @@
 JavaScript client for Funda's document API. No runtime dependencies.
 
 - **Server:** requires a Funda server with the document door (`/docs/v1`).
-- **Runtimes:** browsers that support ES2023, and Node 22 or later (22.13 to develop this package).
+- **Runtime:** Node 22 or later (22.13 to develop this package). The code is built for ES2023.
 - **This version only has direct connections:** `createFunda({ url, key })`. Calling `createFunda()` without arguments (the same-site connection from a Publica page), and the `root` and `preferMember` options, are not available in this version and throw.
 
-## Usage
+## What works today
+
+- **On a server (Node) with a service key: yes.** Everything in this README is for that, unless it says otherwise.
+- **Directly from a browser: no.** The Funda server is missing two things: it does not send the cross-origin (CORS) headers a browser asks for, and it gives anon keys, the only kind a browser may hold, no permission on documents. Until it has both, every request from a page fails with the code `network`.
+
+> **Never put a service key in a browser, a page, or public code.** It can read and change every document its project environment holds, and nothing limits it to one user. Keep it on your server, in an environment variable or a secret store, and out of version control. If one gets out, revoke it in Funda.
+
+## Quick start (Node, service key)
+
+You need the address of the Funda data host, a service key of your project, and a declared collection named `tickets` (no fields need to be declared). A project administrator declares collections through Funda's admin API; there is no page for it yet. Without it every call fails with `collection_not_declared` (404).
+
+```bash
+npm install @orelvo/funda-js
+```
+
+Put the address and the key in a file named `.env`, and keep that file out of version control:
+
+```bash
+FUNDA_URL=https://funda.example
+FUNDA_SERVICE_KEY=<service key>
+```
+
+Save this as `tickets.mjs`:
 
 ```js
-import { createFunda, cond, or } from '@orelvo/funda-js';
+import { createFunda } from '@orelvo/funda-js';
 
-const funda = createFunda({ url: 'https://funda.example', key: '<anon key>' });
+const funda = createFunda({ url: process.env.FUNDA_URL, key: process.env.FUNDA_SERVICE_KEY });
 const tickets = funda.collection('tickets');
 // TypeScript: funda.collection<Ticket>('tickets') types `data` as Ticket.
 
-const added = await tickets.add({ title: 'printer jam', status: 'open' });
+const added = await tickets.add({ title: 'printer jam', status: 'open', due: '2026-12-20', tags: ['urgent'] });
 const ticket = await tickets.get(added.id);
-// ticket = { id, version, created_at, updated_at, mine, data: { title, status } }
-
-await tickets.put(ticket.id, { title: 'printer jam', status: 'doing' }); // replaces the whole document
-await tickets.update(ticket.id, { set: { status: 'done' }, inc: { reopened: 1 } }, { ifVersion: ticket.version });
-await tickets.remove(ticket.id);
+// ticket = { id, version, created_at, updated_at, mine, data: { title, status, due, tags } }
+console.log(ticket.version, ticket.data.title); // 1 printer jam
 
 const page = await tickets
   .where('status', '=', 'open')
   .where('due', '<=', '2026-12-31')
   .where('tags', 'has', 'urgent')
-  .orderBy('due')
+  .orderBy('due', 'asc', { type: 'date' }) // the type is needed because `due` is not declared
   .limit(20)
   .list();
+console.log(page.items.map((item) => item.data.title)); // [ 'printer jam' ]
 const more = await page.nextPage(); // null after the last page
+
+const doing = await tickets.put(ticket.id, { title: 'printer jam', status: 'doing' }); // replaces the whole document
+await tickets.update(ticket.id, { set: { status: 'done' }, inc: { reopened: 1 } }, { ifVersion: doing.version });
+await tickets.remove(ticket.id);
 ```
+
+Run it:
+
+```bash
+node --env-file=.env tickets.mjs
+```
+
+The examples below go on from this one: they use its `funda` and `tickets`.
 
 ### What goes in and what comes out
 
@@ -42,17 +74,21 @@ const more = await page.nextPage(); // null after the last page
 ### Keys
 
 - The key is sent in the `apikey` header and nowhere else: never in a URL, an error or the console.
+- A service key belongs on a server only (see the warning above). The server also refuses one that arrives with a browser's `Origin` header.
 - In a browser only an anon key (`fk_anon_...`) is accepted; any other key is refused before anything is sent. "In a browser" means there is a `document` or a `WorkerGlobalScope`, so test environments such as jsdom and happy-dom, and some edge runtimes, count as browsers and refuse a service key too.
-- What an anon key cannot do (the server refuses it): only one document per `add` (no arrays), no `put`, `update` or `remove`, no batch, no `aggregate`, and at most 10 conditions in a query.
+- An anon key can do nothing yet, in Node either: the server answers every request with a 404 `collection_not_declared`, and a batch with a 403. Its specification keeps anon keys narrow even once they have permissions: one document per `add` (no arrays), no `put`, `update` or `remove`, no batch, no `aggregate`, and at most 10 conditions in a query.
 
 ### Conditional writes
 
 `put`, `update` and `remove` take `{ if, ifVersion }`; `put` also takes `{ ifAbsent: true }`.
 
 ```js
-await tickets.update(id, { set: { status: 'done' } }, { ifVersion: 4 });     // 409 version_conflict otherwise
-await tickets.put('fixed-id', { title: 'first' }, { ifAbsent: true });        // 412 exists otherwise
-await tickets.update(id, { inc: { stock: -3 } }, { if: cond('stock', '>=', 3) });
+import { cond } from '@orelvo/funda-js';
+
+const toner = await tickets.add({ title: 'toner', status: 'open', stock: 5 });
+await tickets.update(toner.id, { set: { status: 'done' } }, { ifVersion: toner.version });  // 409 version_conflict if it changed since
+await tickets.put('fixed-id', { title: 'first' }, { ifAbsent: true });                       // 412 exists if it is already there
+await tickets.update(toner.id, { inc: { stock: -3 } }, { if: cond('stock', '>=', 3) });      // 409 condition_failed if fewer than 3 are left
 ```
 
 - A condition that does not hold throws a `FundaError` and nothing is written: `version_conflict` (409) for `ifVersion`, `condition_failed` (409) for `if`, `exists` (412) for `ifAbsent`.
@@ -111,12 +147,14 @@ await tickets.update(id, { inc: { stock: -3 } }, { if: cond('stock', '>=', 3) })
 ## Batches
 
 ```js
+// needs two more declared collections, items and orders
+const item = await funda.collection('items').put('A12', { stock: 10 });
 const result = await funda
   .batch()
-  .update('items', 'A12', { inc: { stock: -3 } }, { ifVersion: 7 })
+  .update('items', 'A12', { inc: { stock: -3 } }, { ifVersion: item.version })
   .add('orders', { item: 'A12', qty: 3 })
   .commit();
-// result = { ok: true, results: [{ id: 'A12', version: 8 }, { id: '<new id>', version: 1 }] }
+// result = { ok: true, results: [{ id: 'A12', version: item.version + 1 }, { id: '<new id>', version: 1 }] }
 ```
 
 - All of the writes happen, or none does. `add`, `put`, `update` and `remove` take the collection name first; `put`, `update` and `remove` take `{ if, ifVersion }` (no `ifAbsent` in a batch, and `add` takes one document).
@@ -126,14 +164,14 @@ const result = await funda
 ## Grouping and totals
 
 ```js
-const result = await tickets
+const totals = await tickets
   .where('status', '=', 'open')
   .aggregate({ group_by: 'assignee', measures: { n: 'count', total: { sum: 'cost' } } });
-// result = { groups: [{ key: 'amy', values: { n: 3, total: 120.5 } }, { key: null, values: { n: 1, total: null } }] }
+// for example: totals = { groups: [{ key: 'amy', values: { n: 3, total: 120.5 } }, { key: null, values: { n: 1, total: null } }] }
 ```
 
 - `aggregate({ where?, mine?, group_by?, measures })` uses the server's parameter names and returns its reply, `{ groups: [{ key, values }] }`, as sent.
-- `measures` holds 1 to 10 measures you name yourself: `'count'`, or `{ sum | avg | min | max: 'field' }`.
+- `measures` holds 1 to 10 measures you name yourself: `'count'`, or `{ sum | avg | min | max: 'field' }`. These four take number fields; the server refuses one declared as another type.
 - `group_by` is a field path, or `{ field, bucket: 'day' | 'week' | 'month', tz }` for a date field (the `key` is then the first day of the bucket). Leave it out for one total.
 - Give the conditions either with `where()` on the query or as `where` in the parameters, not both. A query with `orderBy()`, `limit()` or `checkTypes()` cannot be aggregated.
 
@@ -172,7 +210,9 @@ Errors from the server throw `FundaError`:
 - Nothing else is retried: not `version_conflict` (the same request would fail again), not another status or code, and not `network`, after which the write may or may not have happened.
 - There is no built-in timeout. Every method that sends a request takes `{ signal }` as its last argument: pass `AbortSignal.timeout(5000)` for a timeout (it rejects with a `TimeoutError`) or your own `AbortController` (an `AbortError`). Those two are thrown as they are, not wrapped in `FundaError`.
 
-## Without a build step
+## Without a build step (not usable yet)
+
+**Do not use this yet.** The file loads in a page, but every request it sends fails, because the Funda server does not accept browsers (see [What works today](#what-works-today)). What follows only describes how the file is loaded.
 
 ```html
 <script
@@ -181,7 +221,7 @@ Errors from the server throw `FundaError`:
   crossorigin="anonymous"
 ></script>
 <script>
-  const funda = Funda.createFunda({ url: 'https://funda.example', key: '<anon key>' });
+  const funda = Funda.createFunda({ url: 'https://funda.example', key: '<anon key>' }); // an anon key, never a service key
 </script>
 ```
 
