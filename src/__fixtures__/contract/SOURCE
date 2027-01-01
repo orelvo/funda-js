@@ -1,5 +1,10 @@
 Byte-for-byte copies from Funda's internal notes. Do not reformat or edit them here.
 commit 29248b06933225ee834e8b6f511f278e0da7332b
 sha256:
-0369174fa1cc90a3f1bdebde0e40f5ef2456460ab8f0319e18c662528aad6f0e  funda-errors.json
+412acd64d8284fc43eda23bbbd573afae972a67ba12d35134ba69547aa52951f  funda-arrays.json
+88bdc603d027a59f53b01d22a5489776575d7168edece38ce314d95baa3a0cb4  funda-dates.json
 768ca3abfde4937b9c98608d1461bec76c28e7bd7e9e592f75f2ac2c3c57d533  funda-declared.json
+0369174fa1cc90a3f1bdebde0e40f5ef2456460ab8f0319e18c662528aad6f0e  funda-errors.json
+a0e13095d33b2741f9977de9fe32290c9772a3649adccefc652e97a5b681ced2  funda-logic.json
+aad0e3fc878f5958b01e6fef7661216441bd874e966d6ef8283e3b5df9a02f5b  funda-objects.json
+e286afce65de15939c654bf51f6f88f708d68e62fc7c59b8e446bd49946af409  funda-scalars.json

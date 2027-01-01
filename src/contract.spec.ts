@@ -9,15 +9,19 @@ interface Case {
   name: string;
   query: unknown;
   expect: { error?: string; path?: string };
+  /** By engine, why it cannot run the case as written. */
+  skip?: Record<string, string>;
 }
 
 const shared = new URL('../node_modules/@orelvo/jsonb-query/contract/', import.meta.url);
 const copies = new URL('./__fixtures__/contract/', import.meta.url);
-const casesIn = (url: URL) => (JSON.parse(readFileSync(url, 'utf8')) as { cases: Case[] }).cases;
+const casesIn = (url: URL, reviver?: (key: string, value: unknown, context: { source: string }) => unknown) =>
+  (JSON.parse(readFileSync(url, 'utf8'), reviver as Parameters<typeof JSON.parse>[1]) as { cases: Case[] }).cases;
 const sharedFiles = readdirSync(shared).filter((name) => name.endsWith('.json'));
 const copiedFiles = readdirSync(copies).filter((name) => name.endsWith('.json'));
 const copied = copiedFiles.flatMap((name) => casesIn(new URL(name, copies)));
 const refused = copied.filter((c) => c.expect.error);
+const bigIntegers = copied.filter((c) => c.skip?.['funda-js']);
 
 const SERVER_LIMIT = 'limits are the server\'s';
 const PATH_GRAMMAR = 'the path grammar is the server\'s';
@@ -80,8 +84,20 @@ describe('copied Funda cases', () => {
     expect(names).toEqual(expect.arrayContaining([...Object.keys(LET_THROUGH), ...Object.keys(OTHER_KIND)]));
   });
 
-  it.each(copied.filter((c) => !c.expect.error))('$name passes', ({ query }) => {
+  it.each(copied.filter((c) => !c.expect.error && !bigIntegers.includes(c)))('$name passes', ({ query }) => {
     expect(checkFilter(query, 'where')).toEqual([]);
+  });
+
+  it('an integer beyond 2^53 is refused as a number and passes as a BigInt', () => {
+    expect(bigIntegers.map((c) => c.name)).toEqual(['big integer keeps precision', 'big integer off by one does not match']);
+    for (const { query } of bigIntegers) {
+      expect(checkFilter(query, 'where')).toEqual([expect.objectContaining({ kind: 'type_mismatch', path: 'where.filters[0].value' })]);
+    }
+    const exact = casesIn(new URL('funda-scalars.json', copies), (_key, value, { source }) =>
+      typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value) ? BigInt(source) : value,
+    ).filter((c) => c.skip?.['funda-js']);
+    expect(exact.map((c) => (c.query as { filters: { value: unknown }[] }).filters[0]!.value)).toEqual([12345678901234567890n, 12345678901234567891n]);
+    for (const { query } of exact) expect(checkFilter(query, 'where')).toEqual([]);
   });
 
   it.each(refused)('$name', ({ name, query, expect: wanted }) => {

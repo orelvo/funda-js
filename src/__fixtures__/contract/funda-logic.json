@@ -1,0 +1,492 @@
+{
+ "description": "Groups: nesting, negation, empty groups. Every condition is two-valued.",
+ "docs": [
+  {
+   "id": 1,
+   "data": {
+    "st": "open",
+    "p": 1
+   }
+  },
+  {
+   "id": 2,
+   "data": {
+    "st": "open",
+    "p": 5
+   }
+  },
+  {
+   "id": 3,
+   "data": {
+    "st": "done",
+    "p": 5
+   }
+  },
+  {
+   "id": 4,
+   "data": {
+    "st": "done"
+   }
+  },
+  {
+   "id": 5,
+   "data": {
+    "p": 9
+   }
+  },
+  {
+   "id": 6,
+   "data": {}
+  },
+  {
+   "id": 7,
+   "data": {
+    "st": null,
+    "p": "5"
+   }
+  }
+ ],
+ "cases": [
+  {
+   "name": "and",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     },
+     {
+      "field": "p",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 5
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2
+    ]
+   }
+  },
+  {
+   "name": "or",
+   "query": {
+    "logic": "or",
+    "filters": [
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     },
+     {
+      "field": "p",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 5
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  {
+   "name": "not of two = not(all)",
+   "query": {
+    "logic": "not",
+    "filters": [
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     },
+     {
+      "field": "p",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 5
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   }
+  },
+  {
+   "name": "nor of two = none",
+   "query": {
+    "logic": "nor",
+    "filters": [
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     },
+     {
+      "field": "p",
+      "dataType": "numeric",
+      "operator": "eq",
+      "value": 5
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     4,
+     5,
+     6,
+     7
+    ]
+   }
+  },
+  {
+   "name": "empty and matches all",
+   "query": {
+    "logic": "and",
+    "filters": []
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   }
+  },
+  {
+   "name": "empty or matches none",
+   "query": {
+    "logic": "or",
+    "filters": []
+   },
+   "expect": {
+    "ids": []
+   }
+  },
+  {
+   "name": "empty not matches none",
+   "query": {
+    "logic": "not",
+    "filters": []
+   },
+   "expect": {
+    "ids": []
+   }
+  },
+  {
+   "name": "empty nor matches all",
+   "query": {
+    "logic": "nor",
+    "filters": []
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   }
+  },
+  {
+   "name": "or with an empty and matches all",
+   "query": {
+    "logic": "or",
+    "filters": [
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     },
+     {
+      "logic": "and",
+      "filters": []
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   }
+  },
+  {
+   "name": "double not equals the condition",
+   "query": {
+    "logic": "not",
+    "filters": [
+     {
+      "logic": "not",
+      "filters": [
+       {
+        "field": "p",
+        "dataType": "numeric",
+        "operator": "gt",
+        "value": 3
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2,
+     3,
+     5
+    ]
+   }
+  },
+  {
+   "name": "not over or",
+   "query": {
+    "logic": "not",
+    "filters": [
+     {
+      "logic": "or",
+      "filters": [
+       {
+        "field": "st",
+        "dataType": "string",
+        "operator": "eq",
+        "value": "open"
+       },
+       {
+        "field": "p",
+        "dataType": "numeric",
+        "operator": "gt",
+        "value": 3
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     4,
+     6,
+     7
+    ]
+   }
+  },
+  {
+   "name": "not over a range on a mistyped value holds",
+   "query": {
+    "logic": "not",
+    "filters": [
+     {
+      "field": "p",
+      "dataType": "numeric",
+      "operator": "gt",
+      "value": 3
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     4,
+     6,
+     7
+    ]
+   }
+  },
+  {
+   "name": "nor over a range and an equality",
+   "query": {
+    "logic": "nor",
+    "filters": [
+     {
+      "field": "p",
+      "dataType": "numeric",
+      "operator": "gt",
+      "value": 3
+     },
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     4,
+     6,
+     7
+    ]
+   }
+  },
+  {
+   "name": "and of or and not",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "logic": "or",
+      "filters": [
+       {
+        "field": "st",
+        "dataType": "string",
+        "operator": "eq",
+        "value": "open"
+       },
+       {
+        "field": "p",
+        "dataType": "numeric",
+        "operator": "eq",
+        "value": 5
+       }
+      ]
+     },
+     {
+      "logic": "not",
+      "filters": [
+       {
+        "field": "p",
+        "dataType": "numeric",
+        "operator": "eq",
+        "value": 1
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     2,
+     3
+    ]
+   }
+  },
+  {
+   "name": "five levels deep",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "logic": "or",
+      "filters": [
+       {
+        "logic": "and",
+        "filters": [
+         {
+          "logic": "not",
+          "filters": [
+           {
+            "logic": "nor",
+            "filters": [
+             {
+              "field": "st",
+              "dataType": "string",
+              "operator": "eq",
+              "value": "open"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "contradiction matches none",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "open"
+     },
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "eq",
+      "value": "done"
+     }
+    ]
+   },
+   "expect": {
+    "ids": []
+   }
+  },
+  {
+   "name": "neq and not(eq) agree",
+   "query": {
+    "logic": "and",
+    "filters": [
+     {
+      "field": "st",
+      "dataType": "string",
+      "operator": "neq",
+      "value": "open"
+     },
+     {
+      "logic": "not",
+      "filters": [
+       {
+        "field": "st",
+        "dataType": "string",
+        "operator": "eq",
+        "value": "open"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ids": [
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   }
+  }
+ ]
+}
